@@ -12,7 +12,7 @@
    ============================================================ */
 
 const STORE_KEY = "hisho:data:v1";
-const APP_VERSION = "v154"; // sw.jsのCACHE版数と揃えて更新すること
+const APP_VERSION = "v155"; // sw.jsのCACHE版数と揃えて更新すること
 
 /* 今日タブのカード編集ボタン用に新規デザインした鉛筆アイコン(SVG) */
 const PENCIL_ICON = `<svg width="14" height="14" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -598,10 +598,27 @@ function removeTaskDef(id) {
   if (!t) return;
   state.tasks.forEach((c) => { if (c.parentId === id) c.parentId = t.parentId || null; });
   state.tasks = state.tasks.filter((x) => x.id !== id);
-  state.assignments.forEach((a) => { if (a.taskId === id) { a.title = t.title; a.taskId = null; } });
+  const tk = todayKey();
+  state.assignments = state.assignments.filter((a) => {
+    if (a.taskId !== id) return true; // 他のタスクの割り当てには無関係
+    /* 周期タスクを削除した場合に限り、まだ未完了で今日以降(削除した日以降)の
+       割り当ては完全に削除する。これは自動予定が実体化されただけの、まだ
+       実行されていない未来分で、タスク自体が無くなった以上そのまま今日タブ
+       に残り続けても意味が無いため。それ以外(過去の割り当て・完了済みの
+       割り当て・周期タスク以外の削除)は、これまで通りタイトルを控えて
+       taskIdだけ外し、実施した記録として残す */
+    if (t.type === "recurring" && a.status !== "done" && a.date >= tk) return false;
+    a.title = t.title;
+    a.taskId = null;
+    return true;
+  });
   state.skips = state.skips.filter((s) => s.taskId !== id);
   save();
   renderPlan();
+  /* renderPlan()は課題タブのDOMしか更新しないため、タスク編集フォームは
+     今日タブ・計画タブからも開けることを踏まえ、現在表示中のタブにも
+     即座に反映する(saveTaskForm()と同じ理由) */
+  renderAll();
 }
 
 /* タスクの有効期間(子からのロールアップ) */
