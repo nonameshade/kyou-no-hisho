@@ -45,6 +45,27 @@ body.overrun { background: var(--overrun-bg); }
 body.overrun #fixed-stats,
 body.overrun #timeline-head { background: var(--overrun-bg); }
 
+/* 今日タブ・課題タブ用の自前スクロールバー(pageVbarUpdate()、app.js)。
+   カードの縦スワイプは.wrapへのtransformによる手動スクロール代行のため、
+   その間ブラウザ標準のスクロールバーが出ない。その代替として画面右端に
+   重ねて表示する。.wrapの外(body直下)に置いているのでtransformの影響を
+   受けない。z-indexは通常コンテンツより上・#fixedbars(60)やフォームより下 */
+#page-vbar {
+  position: fixed;
+  top: 0;
+  right: 2px;
+  width: 3px;
+  height: 0;
+  border-radius: 999px;
+  background: rgba(23,33,43,.38);
+  z-index: 25;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity .3s ease;
+  will-change: transform, opacity;
+}
+#page-vbar.on { opacity: 1; transition-duration: .08s; }
+
 .wrap {
   max-width: 430px;
   margin: 0 auto;
@@ -864,6 +885,29 @@ body[data-view="gantt"] .wrap { max-width: 980px; padding-bottom: 0; }
 }
 .g-track-head-clip { overflow: hidden; }
 .g-track-head-inner { will-change: transform; }
+/* 見出し行(右の日付+見積合計、左のタスク/終了日/見積)は横スクロールする
+   ビューポート(.g-scroll/.g-side-clip)の外にあるため、ネイティブの横panでは
+   動かせない。ここから始まる横ドラッグはJS(gHDrag、app.js)が本体側の
+   scrollLeftを動かして代行するので、ネイティブのジェスチャーは無効にする */
+.g-track-head, .g-side-head { touch-action: none; }
+/* 計画タブ用の自前スクロールバー(gVbarUpdate()、app.js)。縦スクロールが
+   JS管理のフェイクスクロールでブラウザ標準のバーが出ないための代替。
+   位置・長さはJSがtransform/heightで指定し、.onの有無でフェードさせる */
+.g-vbar {
+  position: absolute;
+  top: 0;
+  right: 2px;
+  width: 3px;
+  height: 0;
+  border-radius: 999px;
+  background: rgba(23,33,43,.38);
+  z-index: 4;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity .3s ease;
+  will-change: transform, opacity;
+}
+.g-vbar.on { opacity: 1; transition-duration: .08s; }
 .g-scroll {
   flex: 1;
   min-height: 0; /* flexアイテム内で子のoverflow-yを効かせる、min-width:0と同じ理由の定番指定 */

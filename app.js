@@ -12,7 +12,7 @@
    ============================================================ */
 
 const STORE_KEY = "hisho:data:v1";
-const APP_VERSION = "v155"; // sw.jsのCACHE版数と揃えて更新すること
+const APP_VERSION = "v156"; // sw.jsのCACHE版数と揃えて更新すること
 
 /* 今日タブのカード編集ボタン用に新規デザインした鉛筆アイコン(SVG) */
 const PENCIL_ICON = `<svg width="14" height="14" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -1135,6 +1135,49 @@ document.addEventListener("pointerdown", (e) => {
   }, 450);
 });
 
+/* ---------- 自前スクロールバー(今日タブ・課題タブ共通) ----------
+   カードはtouch-action:noneで、縦スワイプは.wrapへのtransformによる手動
+   スクロール代行(tlScrollFallback/planScrollFallback)で動かしているため、
+   その間ブラウザ標準のスクロールバーは一切表示されない(実際のスクロール
+   位置は指を離して止まるまで変わらないため)。代わりに#page-vbar(.wrapの
+   外に置いたposition:fixedの細いつまみ)を、代行中のスクロール位置に
+   合わせてtransformで動かして見せる。止まってから少し経つとフェードアウト
+   する(iOS標準のスクロールバーと同じ見え方)。
+   表示範囲(トラック)は#fixedbarsの下端から画面下端まで。レイアウトの
+   読み取りは代行開始時の1回だけにし(pageVbarBegin)、毎フレームの更新
+   (pageVbarUpdate)では書き込みだけを行う */
+let pageVbarTrackTop = 0;
+let pageVbarTrackLen = 0;
+let pageVbarHideTimer = null;
+const VBAR_MIN_LEN = 28; // px、つまみの最小の長さ
+const VBAR_HIDE_DELAY_MS = 600; // スクロールが止まってから消え始めるまでの時間
+
+function pageVbarBegin() {
+  const bars = document.getElementById("fixedbars");
+  pageVbarTrackTop = (bars ? bars.getBoundingClientRect().bottom : 0) + 2;
+  pageVbarTrackLen = Math.max(0, window.innerHeight - pageVbarTrackTop - 2);
+}
+
+function pageVbarUpdate(scrollY, maxY) {
+  const bar = document.getElementById("page-vbar");
+  if (!bar || maxY <= 0 || pageVbarTrackLen <= VBAR_MIN_LEN) return;
+  const vh = window.innerHeight;
+  const len = Math.max(VBAR_MIN_LEN, (pageVbarTrackLen * vh) / (vh + maxY));
+  const ratio = Math.max(0, Math.min(1, scrollY / maxY));
+  bar.style.height = `${len}px`;
+  bar.style.transform = `translateY(${pageVbarTrackTop + (pageVbarTrackLen - len) * ratio}px)`;
+  bar.classList.add("on");
+  clearTimeout(pageVbarHideTimer);
+}
+
+function pageVbarHideSoon() {
+  clearTimeout(pageVbarHideTimer);
+  pageVbarHideTimer = setTimeout(() => {
+    const bar = document.getElementById("page-vbar");
+    if (bar) bar.classList.remove("on");
+  }, VBAR_HIDE_DELAY_MS);
+}
+
 /* フォールバック開始時の基準点からのオフセットを、上下端を超えないようクランプする */
 function tlClampScrollOffset(offset) {
   const minOffset = tlScrollStartScrollY - tlScrollMaxY;
@@ -1160,6 +1203,7 @@ function tlApplyScrollFallback() {
      0でも明示的にtranslateY(0px)を指定し続け、プロパティ自体は消さない
      (実際に消すのはtlFinalizeScrollFallbackでスワイプが終わった時だけ) */
   wrap.style.transform = `translateY(${offset}px)`;
+  pageVbarUpdate(tlScrollStartScrollY - offset, tlScrollMaxY);
   /* #timeline-head(sticky)は.wrapの子要素のため、.wrapにtransformをかけると
      その影響を受けて一緒に動いてしまう(本来はスクロールしても動かない要素)。
      逆方向のtransformで打ち消す。#timeline-headはsticky指定なので、まだ
@@ -1203,6 +1247,7 @@ document.addEventListener("pointermove", (e) => {
       tlScrollStartY = e.clientY;
       tlScrollStartScrollY = window.scrollY;
       tlScrollMaxY = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+      pageVbarBegin();
       /* #timeline-headがまだ吸着(sticky)していない場合、実際に吸着し始める
          スクロール量までは一緒に動かしたい。「本来の(吸着していない)位置」が
          必要だが、offsetTopは既に吸着中の場合にブラウザによって現在の吸着
@@ -1261,6 +1306,7 @@ const TL_MOMENTUM_DECEL = 0.0015; // px/ms^2、慣性の減速度合い
    position:stickyへ戻す */
 function tlFinalizeScrollFallback() {
   tlScrollFallback = false;
+  pageVbarHideSoon();
   const wrap = document.querySelector(".wrap");
   let finalOffset = null;
   if (wrap) {
@@ -1796,6 +1842,7 @@ function renderGantt(refreshVisibility, scrollToTodayLeft) {
             ${trackRows.join("")}
           </div>
         </div>
+        <div class="g-vbar"></div>
       </div>
     </div>`;
 
@@ -2059,12 +2106,14 @@ function planApplyScrollFallback() {
   if (!wrap) return;
   const offset = planClampScrollOffset(planScrollPendingY - planScrollStartY);
   wrap.style.transform = `translateY(${offset}px)`;
+  pageVbarUpdate(planScrollStartScrollY - offset, planScrollMaxY);
 }
 
 /* スワイプを終え、transformで見せていた位置を実際のスクロール位置として
    一度だけ確定する(今日タブのtlFinalizeScrollFallbackと同じ) */
 function planFinalizeScrollFallback() {
   planScrollFallback = false;
+  pageVbarHideSoon();
   const wrap = document.querySelector(".wrap");
   if (wrap) {
     if (planScrollPendingY !== null) {
@@ -2648,6 +2697,7 @@ document.addEventListener("pointermove", (e) => {
         planScrollStartScrollY = window.scrollY;
         planScrollMaxY = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
         planScrollPendingY = null;
+        pageVbarBegin();
         /* マウスでのスワイプ操作はブラウザ側で移動量に関わらずclickが
            発火してしまい、開閉トグルなどが誤爆するため抑制する(今日タブと同じ) */
         suppressClick = true;
@@ -3013,6 +3063,8 @@ function gRecalcScrollMax() {
   const viewport = document.querySelector("#gantt .g-scroll");
   const contentHeight = trackBody ? trackBody.offsetHeight : 0;
   const viewportHeight = viewport ? viewport.clientHeight : 0;
+  gViewportH = viewportHeight;
+  gVbarTop = viewport ? viewport.offsetTop : 0; // .g-track-wrap(position:relative)基準=見出し行の高さ
   gNaturalMaxTop = Math.max(0, contentHeight - viewportHeight);
   gFabGap = gFabClearance();
   gScrollMaxTop = gNaturalMaxTop + gFabGap;
@@ -3060,11 +3112,48 @@ function gApplyScrollPosition(top) {
   if (box) box.style.height = `${Math.max(120, gGanttFullHeight - reveal)}px`;
 }
 
+/* 計画タブ用の自前スクロールバー。縦スクロールはJS管理のフェイクスクロール
+   (.g-side-body/.g-track-bodyへのtransform)のためブラウザ標準のスクロール
+   バーは出ない。代わりに.g-vbar(.g-track-wrap直下のposition:absoluteの
+   細いつまみ、renderGantt()のテンプレートに含まれる)を、タスク行一覧の
+   表示領域(.g-scroll)の右端に重ねて動かす。#tab-headerを畳んでいる途中
+   (gScrollTopが負)は本体が動いていないので一番上のまま。自然な終端を
+   超えてFAB用の余白を出している間は#ganttが縮むぶんトラックも短くする。
+   毎フレーム呼ぶため、レイアウトの読み取りは行わない(gViewportH/gVbarTopは
+   gRecalcScrollMax()で測定済みの値) */
+let gViewportH = 0; // .g-scrollの表示領域の高さ(FABクリアランスで縮める前)
+let gVbarTop = 0; // .g-track-wrap上端から.g-scroll上端までの距離
+let gVbarHideTimer = null;
+
+function gVbarUpdate() {
+  const bar = document.querySelector("#gantt .g-vbar");
+  if (!bar || gNaturalMaxTop <= 0) return;
+  const bodyOffset = Math.max(0, gScrollTop);
+  const reveal = Math.max(0, Math.min(gFabGap, bodyOffset - gNaturalMaxTop));
+  const trackLen = gViewportH - reveal - 4;
+  if (trackLen <= VBAR_MIN_LEN) return;
+  const len = Math.max(VBAR_MIN_LEN, (trackLen * gViewportH) / (gViewportH + gNaturalMaxTop));
+  const ratio = Math.min(1, bodyOffset / gNaturalMaxTop);
+  bar.style.height = `${len}px`;
+  bar.style.transform = `translateY(${gVbarTop + 2 + (trackLen - len) * ratio}px)`;
+  bar.classList.add("on");
+  clearTimeout(gVbarHideTimer);
+}
+
+function gVbarHideSoon() {
+  clearTimeout(gVbarHideTimer);
+  gVbarHideTimer = setTimeout(() => {
+    const bar = document.querySelector("#gantt .g-vbar");
+    if (bar) bar.classList.remove("on");
+  }, VBAR_HIDE_DELAY_MS);
+}
+
 function gApplyScrollFallback() {
   gScrollRAF = null;
   if (!gScrollFallback || gScrollPendingTop === null || view !== "gantt") return;
   gScrollTop = gClampScrollTop(gScrollPendingTop);
   gApplyScrollPosition(gScrollTop);
+  gVbarUpdate();
 }
 
 /* ポインタでのドラッグ開始・マウスホイールでの疑似スクロール開始の
@@ -3108,10 +3197,76 @@ document.addEventListener("pointerdown", (e) => {
      ことがあった(.wrapの余白部分等、touch-actionを個別に指定していない
      場所で発生)。該当領域か覚えておき、pointermoveの判定中から先んじて
      preventDefaultする */
-  gScrollPending = { x: e.clientX, y: e.clientY, allowNativeHorizontal: !!e.target.closest(".g-scroll, .g-side") };
+  /* 見出し行(右: 日付+見積合計の.g-track-head、左: .g-side-head)は横スクロール
+     するビューポート(.g-scroll/.g-side-clip)の外にあり、ネイティブでは横に
+     動かせない。ここから始まった横方向優勢のドラッグは、対応する本体側の
+     scrollLeftをJSで動かす(gHDrag、下記)。touch-action:noneにしてあるので
+     ネイティブの横panは発生しない */
+  const head = e.target.closest(".g-track-head, .g-side-head");
+  const hScrollerSel = head ? (head.classList.contains("g-track-head") ? "#gantt .g-scroll" : "#gantt .g-side-clip") : null;
+  gScrollPending = {
+    x: e.clientX,
+    y: e.clientY,
+    allowNativeHorizontal: !head && !!e.target.closest(".g-scroll, .g-side"),
+    hScrollerSel,
+  };
 });
 
+/* ---------- 計画タブ:見出し行の横ドラッグで表を横スクロール ---------- */
+/* 指を離したあとは縦と同じ定数で慣性させる。scrollLeftを書き換えると
+   scrollイベント経由でsyncGanttTrackHeadX()/syncGanttSideHeadX()が見出しを
+   追随させるが、1フレーム遅れて見えないよう直後に明示的にも呼ぶ */
+let gHDrag = null; // { scroller, startX, startLeft, samples }
+let gHMomentumRAF = null;
+
+function gHStopMomentum() {
+  if (gHMomentumRAF) { cancelAnimationFrame(gHMomentumRAF); gHMomentumRAF = null; }
+}
+
+function gHSetLeft(scroller, left) {
+  scroller.scrollLeft = left;
+  syncGanttTrackHeadX();
+  syncGanttSideHeadX();
+}
+
+function gHStartMomentum(scroller, v0) {
+  gHStopMomentum();
+  let velocity = Math.max(-TL_MOMENTUM_MAX_VELOCITY, Math.min(TL_MOMENTUM_MAX_VELOCITY, v0));
+  let pos = scroller.scrollLeft;
+  let lastT = performance.now();
+  function step() {
+    gHMomentumRAF = null;
+    if (!scroller.isConnected || view !== "gantt") return; // 再描画で要素が差し替わったら打ち切る
+    const now = performance.now();
+    const dt = Math.min(50, now - lastT);
+    lastT = now;
+    const sign = velocity > 0 ? 1 : -1;
+    let nextVelocity = velocity - sign * TL_MOMENTUM_DECEL * dt;
+    if (sign > 0 && nextVelocity < 0) nextVelocity = 0;
+    if (sign < 0 && nextVelocity > 0) nextVelocity = 0;
+    pos += ((velocity + nextVelocity) / 2) * dt;
+    velocity = nextVelocity;
+    const maxLeft = Math.max(0, scroller.scrollWidth - scroller.clientWidth);
+    const clamped = Math.max(0, Math.min(maxLeft, pos));
+    gHSetLeft(scroller, clamped);
+    if (velocity !== 0 && clamped === pos) gHMomentumRAF = requestAnimationFrame(step);
+  }
+  gHMomentumRAF = requestAnimationFrame(step);
+}
+
+/* 慣性中に画面のどこかに触れたら止める(縦の慣性と同じ扱い) */
+document.addEventListener("pointerdown", gHStopMomentum);
+
 document.addEventListener("pointermove", (e) => {
+  if (gHDrag) {
+    e.preventDefault();
+    gHSetLeft(gHDrag.scroller, gHDrag.startLeft - (e.clientX - gHDrag.startX));
+    const now = performance.now();
+    gHDrag.samples.push({ t: now, x: e.clientX });
+    const cutoff = now - 100;
+    while (gHDrag.samples.length > 1 && gHDrag.samples[0].t < cutoff) gHDrag.samples.shift();
+    return;
+  }
   if (gScrollFallback) {
     e.preventDefault();
     /* 指が上に動く(clientYが減る)ほど下方向へスクロール(gScrollTopが増える) */
@@ -3128,7 +3283,19 @@ document.addEventListener("pointermove", (e) => {
     const dx = e.clientX - gScrollPending.x;
     const dy = e.clientY - gScrollPending.y;
     if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
-    if (Math.abs(dy) <= Math.abs(dx)) { gScrollPending = null; return; } // 横方向優勢は横スクロール/マーク移動に譲る
+    if (Math.abs(dy) <= Math.abs(dx)) {
+      // 横方向優勢は横スクロール/マーク移動に譲る。見出し行から始まった場合だけJSで横スクロールを代行する
+      const scroller = gScrollPending.hScrollerSel ? document.querySelector(gScrollPending.hScrollerSel) : null;
+      gScrollPending = null;
+      if (scroller) {
+        gHDrag = { scroller, startX: e.clientX, startLeft: scroller.scrollLeft, samples: [] };
+        /* マウスでのドラッグは移動量に関わらずclickが発火し、日付見出しの
+           タップ(日付選択)が誤爆するため抑制する(今日タブと同じ) */
+        suppressClick = true;
+        e.preventDefault();
+      }
+      return;
+    }
     gEngageScrollFallback(e);
   }
 });
@@ -3141,7 +3308,7 @@ document.addEventListener("pointermove", (e) => {
    Eventsだけに頼らず、従来からのタッチイベントの経路でも早期に止める) */
 document.addEventListener("touchmove", (e) => {
   if (view !== "gantt") return;
-  if (gScrollFallback || (gScrollPending && !gScrollPending.allowNativeHorizontal)) {
+  if (gHDrag || gScrollFallback || (gScrollPending && !gScrollPending.allowNativeHorizontal)) {
     e.preventDefault();
   }
 }, { passive: false });
@@ -3206,6 +3373,7 @@ function gStartMomentum(v0) {
     gScrollPendingTop += avgVelocity * dt;
     gScrollTop = gClampScrollTop(gScrollPendingTop);
     gApplyScrollPosition(gScrollTop);
+    gVbarUpdate();
     const hitBoundary = gClampScrollTop(gScrollPendingTop) !== gScrollPendingTop;
     if (velocity !== 0 && !hitBoundary) {
       gMomentumRAF = requestAnimationFrame(step);
@@ -3219,6 +3387,7 @@ function gStartMomentum(v0) {
 
 function gFinalizeScrollFallback() {
   gScrollFallback = false;
+  gVbarHideSoon();
   clearTimeout(gWheelEndTimer);
   if (gScrollPendingTop !== null) {
     gScrollTop = gClampScrollTop(gScrollPendingTop);
@@ -3229,6 +3398,21 @@ function gFinalizeScrollFallback() {
 
 function gPointerEnd() {
   gScrollPending = null;
+  if (gHDrag) {
+    const h = gHDrag;
+    gHDrag = null;
+    setTimeout(() => { suppressClick = false; }, 80);
+    let fingerVel = 0;
+    if (h.samples.length >= 2) {
+      const first = h.samples[0];
+      const last = h.samples[h.samples.length - 1];
+      const dt = last.t - first.t;
+      if (dt > 0) fingerVel = (last.x - first.x) / dt;
+    }
+    /* 指が左へ動く(clientXが減る)ほどscrollLeftは増えるので符号を反転させる */
+    if (Math.abs(fingerVel) >= TL_MOMENTUM_MIN_VELOCITY && h.scroller.isConnected) gHStartMomentum(h.scroller, -fingerVel);
+    return;
+  }
   if (!gScrollFallback) return;
   if (gScrollRAF) { cancelAnimationFrame(gScrollRAF); gScrollRAF = null; }
   let fingerVel = 0;
@@ -4507,6 +4691,7 @@ document.addEventListener("click", (e) => {
   }
   else if (action === "g-selday") {
     /* 選択中の日付をもう一度タップすると選択を解除する(絞り込みも解除) */
+    if (suppressClick) return; // 見出し行の横ドラッグ(gHDrag)直後のclickは無視する
     selDate = selDate === btn.dataset.date ? null : btn.dataset.date;
     renderGantt(true);
   } else if (action === "g-search-clear") {
