@@ -49,7 +49,9 @@ body.overrun #timeline-head { background: var(--overrun-bg); }
    カードの縦スワイプは.wrapへのtransformによる手動スクロール代行のため、
    その間ブラウザ標準のスクロールバーが出ない。その代替として画面右端に
    重ねて表示する。.wrapの外(body直下)に置いているのでtransformの影響を
-   受けない。z-indexは通常コンテンツより上・#fixedbars(60)やフォームより下 */
+   受けない。OS標準のスクロールバーと同じく画面の上端から下端までを範囲に
+   するため、z-indexは#fixedbars(60)より上・超過ポップアップ(65)やモーダル
+   (100)より下にする */
 #page-vbar {
   position: fixed;
   top: 0;
@@ -58,7 +60,7 @@ body.overrun #timeline-head { background: var(--overrun-bg); }
   height: 0;
   border-radius: 999px;
   background: rgba(23,33,43,.38);
-  z-index: 25;
+  z-index: 61;
   pointer-events: none;
   opacity: 0;
   transition: opacity .3s ease;

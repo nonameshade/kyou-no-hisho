@@ -12,7 +12,7 @@
    ============================================================ */
 
 const STORE_KEY = "hisho:data:v1";
-const APP_VERSION = "v156"; // sw.jsのCACHE版数と揃えて更新すること
+const APP_VERSION = "v157"; // sw.jsのCACHE版数と揃えて更新すること
 
 /* 今日タブのカード編集ボタン用に新規デザインした鉛筆アイコン(SVG) */
 const PENCIL_ICON = `<svg width="14" height="14" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -1143,9 +1143,9 @@ document.addEventListener("pointerdown", (e) => {
    外に置いたposition:fixedの細いつまみ)を、代行中のスクロール位置に
    合わせてtransformで動かして見せる。止まってから少し経つとフェードアウト
    する(iOS標準のスクロールバーと同じ見え方)。
-   表示範囲(トラック)は#fixedbarsの下端から画面下端まで。レイアウトの
-   読み取りは代行開始時の1回だけにし(pageVbarBegin)、毎フレームの更新
-   (pageVbarUpdate)では書き込みだけを行う */
+   表示範囲(トラック)はOS標準のスクロールバーに合わせて画面の上端から
+   下端まで。範囲は代行開始時に1回だけ決め(pageVbarBegin)、毎フレームの
+   更新(pageVbarUpdate)では書き込みだけを行う */
 let pageVbarTrackTop = 0;
 let pageVbarTrackLen = 0;
 let pageVbarHideTimer = null;
@@ -1153,9 +1153,11 @@ const VBAR_MIN_LEN = 28; // px、つまみの最小の長さ
 const VBAR_HIDE_DELAY_MS = 600; // スクロールが止まってから消え始めるまでの時間
 
 function pageVbarBegin() {
-  const bars = document.getElementById("fixedbars");
-  pageVbarTrackTop = (bars ? bars.getBoundingClientRect().bottom : 0) + 2;
-  pageVbarTrackLen = Math.max(0, window.innerHeight - pageVbarTrackTop - 2);
+  /* OS標準のスクロールバー(カード以外の場所からスクロールしたときに出る)は
+     画面の上端から下端までを範囲にしている。位置がずれて見えないよう、
+     こちらも#fixedbarsを除かず画面全体を範囲にする(#fixedbarsの上に重ねる) */
+  pageVbarTrackTop = 2;
+  pageVbarTrackLen = Math.max(0, window.innerHeight - 4);
 }
 
 function pageVbarUpdate(scrollY, maxY) {
