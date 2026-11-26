@@ -64,7 +64,7 @@ kyou-no-hisho/
 
 ## 4. データモデル（`state` オブジェクト）
 
-`localStorage["hisho:data:v1"]` にJSONで保存。現在のスキーマバージョンは **v5**。
+`localStorage["hisho:data:v1"]` にJSONで保存。現在のスキーマバージョンは **v7**(v6: 課題の開始日・状況・色・目標の達成日、v7: 課題の備考notes・設定prefs・タスクの完了日doneDate。以下の構造はv5時点の記述なので、差分は `migrate()` と SPEC.md を参照)。
 
 ```js
 state = {

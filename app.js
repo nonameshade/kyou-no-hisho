@@ -12,7 +12,7 @@
    ============================================================ */
 
 const STORE_KEY = "hisho:data:v1";
-const APP_VERSION = "v158";
+const APP_VERSION = "v159";
 /* テスト環境: PC上のローカルサーバー(http://localhost:8000 等)で開いたときだけ
    テストモードになる。本番(GitHub Pages)とはオリジンが違うため端末内の
    データ(localStorage)は最初から別物。テストモードではスプレッドシートへの
@@ -27,6 +27,60 @@ const PENCIL_ICON = `<svg width="14" height="14" viewBox="0 0 20 20" fill="none"
   <path d="M13.4 3.4a1.5 1.5 0 0 1 2.12 0l1.08 1.08a1.5 1.5 0 0 1 0 2.12L7.5 15.7l-4 1 1-4L13.4 3.4Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"/>
   <path d="M11.8 5 15 8.2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
 </svg>`;
+
+/* 課題タブの備考(メモ)アイコン(SVG)。角を折ったメモ用紙に罫線3本。
+   備考が登録されている課題カード・タスク行にだけ表示し、押すと備考の内容を
+   吹き出しで表示する(showNotesTip) */
+const MEMO_ICON = `<svg width="16" height="16" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <path d="M4.5 2.75h8l3 3v11.5h-11z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>
+  <path d="M12.5 2.75v3h3" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>
+  <path d="M7 9.25h6M7 12h6M7 14.75h4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+</svg>`;
+
+/* アプリ内で記号として使うアイコン(SVG)。以前は絵文字・文字(🔁 〰 ▤ 🔍 📦 🔒 🔓 ⚠ ↔)を
+   使っていたが、端末によって見た目が変わり、デザインも揃わないため、線画のSVGに
+   統一した。いずれも20×20の枠に、太さ1.6の線(currentColor=周りの文字色)で描く。
+   ico(name)で<svg>を返す。大きさは周りの文字サイズに合わせて1em四方になる
+   (styles.cssの.ico)。index.html側の静的な箇所は data-icon="名前" を付けた要素に
+   起動時にapplyStaticIcons()で差し込む */
+const ICON_PATHS = {
+  // 周期(繰り返し): 2本の矢印で輪を作る
+  repeat: `<path d="M3.5 9.5V8.5a3 3 0 0 1 3-3h9"/><path d="M13 3l2.5 2.5L13 8"/><path d="M16.5 10.5v1a3 3 0 0 1-3 3h-9"/><path d="M7 12l-2.5 2.5L7 17"/>`,
+  // 不定期(繰り返し): 波線+終点の点で「間隔が一定でない繰り返し」
+  irregular: `<path d="M2.5 11.5c1.3-3.3 2.7-3.3 4 0s2.7 3.3 4 0 2.7-3.3 4 0"/><circle cx="17" cy="11.5" r="1" fill="currentColor" stroke="none"/>`,
+  // サマリー(子タスクの見出し): 枠付きの一覧
+  summary: `<rect x="3.5" y="3.5" width="13" height="13" rx="2"/><path d="M7 7.5h6M7 10h6M7 12.5h4"/>`,
+  // 検索: 虫眼鏡
+  search: `<circle cx="8.5" cy="8.5" r="5"/><path d="M12.3 12.3 16.5 16.5"/>`,
+  // アーカイブ: 箱
+  archive: `<rect x="2.75" y="3.5" width="14.5" height="3.5" rx="1"/><path d="M4.25 7v8.25a1.25 1.25 0 0 0 1.25 1.25h9a1.25 1.25 0 0 0 1.25-1.25V7"/><path d="M8 10.5h4"/>`,
+  // 締め(ロック): 閉じた錠前
+  lock: `<rect x="4.25" y="8.75" width="11.5" height="8" rx="1.75"/><path d="M6.75 8.75V6.5a3.25 3.25 0 0 1 6.5 0v2.25"/><path d="M10 12v1.5"/>`,
+  // 締めの解除: 開いた錠前
+  unlock: `<rect x="4.25" y="8.75" width="11.5" height="8" rx="1.75"/><path d="M6.75 8.75V6.5a3.25 3.25 0 0 1 6.2-1.4"/><path d="M10 12v1.5"/>`,
+  // 警告: 三角+感嘆符
+  warning: `<path d="M10 3.25 17.5 16.25h-15z" stroke-linejoin="round"/><path d="M10 8.25v3.5"/><path d="M10 14v.01"/>`,
+  // 横に移動: 左右の矢印
+  move: `<path d="M3 10h14"/><path d="M6 7l-3 3 3 3"/><path d="M14 7l3 3-3 3"/>`,
+};
+function ico(name, extraClass) {
+  const p = ICON_PATHS[name];
+  if (!p) return "";
+  return `<svg class="ico ico-${name}${extraClass ? " " + extraClass : ""}" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+}
+function applyStaticIcons() {
+  document.querySelectorAll("[data-icon]").forEach((el) => {
+    el.innerHTML = ico(el.dataset.icon) + (el.dataset.iconText || "");
+  });
+}
+/* タスクの種類のアイコン(周期・不定期・サマリー)。1回限りは無し */
+function taskTypeIcon(t) {
+  if (!t) return "";
+  if (t.type === "recurring") return ico("repeat", "type-ico");
+  if (t.type === "irregular") return ico("irregular", "type-ico");
+  if (t.type === "summary") return ico("summary", "type-ico");
+  return "";
+}
 
 const pad = (n) => String(n).padStart(2, "0");
 const todayKey = () => {
@@ -73,7 +127,7 @@ const uid = (p) => `${p}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}
 const ISSUE_COLORS = ["#0E7C66", "#3D5A9E", "#B0692B", "#8A4E9E", "#3F7A3F", "#A8455C"];
 
 /* ---------- 状態 ---------- */
-let state = { v: 6, updatedAt: 0, issues: [], tasks: [], assignments: [], skips: [], reserves: [], closedDates: [] };
+let state = { v: 7, updatedAt: 0, issues: [], tasks: [], assignments: [], skips: [], reserves: [], closedDates: [], prefs: { defStart: "09:00" } };
 let wakeLock = null;
 let overNotifiedId = null;
 let renderedCurrentId = null;
@@ -99,7 +153,7 @@ function load() {
   } catch (e) {
     console.error("読み込みに失敗しました", e);
   }
-  if (!state || typeof state !== "object") state = { v: 6, updatedAt: 0, issues: [], tasks: [], assignments: [], skips: [], reserves: [], closedDates: [] };
+  if (!state || typeof state !== "object") state = { v: 7, updatedAt: 0, issues: [], tasks: [], assignments: [], skips: [], reserves: [], closedDates: [], prefs: { defStart: "09:00" } };
   migrate();
 }
 
@@ -158,6 +212,16 @@ function migrate() {
     });
     state.v = 6;
   }
+  if (state.v < 7) {
+    /* v7: 課題の備考(notes)、端末をまたいで共有する設定(prefs。タスク追加時の
+       既定の開始時刻defStart、従来は"09:00"固定)。タスクの完了日(doneDate、
+       completeTask()で記録。未設定=完了日不明として扱うので移行処理は不要) */
+    (state.issues || []).forEach((g) => { if (g.notes === undefined) g.notes = ""; });
+    if (!state.prefs || typeof state.prefs !== "object") state.prefs = {};
+    if (!state.prefs.defStart) state.prefs.defStart = "09:00";
+    state.v = 7;
+  }
+  if (!state.prefs || typeof state.prefs !== "object") state.prefs = { defStart: "09:00" };
   if (!Array.isArray(state.issues)) state.issues = [];
   if (!Array.isArray(state.tasks)) state.tasks = [];
   if (!Array.isArray(state.assignments)) state.assignments = [];
@@ -269,6 +333,7 @@ function currentAsg() {
 function occursOn(task, dateKey) {
   const r = task.recurrence;
   if (!r) return false;
+  if (task.done && task.doneDate && dateKey > task.doneDate) return false; // 完了したタスクは完了日の翌日以降発生しない
   const d = new Date(dateKey + "T00:00:00");
   if (r.kind === "everyNDays") {
     const anchor = new Date((r.anchor || task.createdDate || dateKey) + "T00:00:00");
@@ -430,7 +495,7 @@ function summaryDayMarks(taskIds, days) {
   });
 }
 
-const SUMMARY_MARK_GLYPH = { "todo-m": "●", "done-m": "✓", "virt-m": "🔁", "res-m": "○", "ares-m": "○" };
+const SUMMARY_MARK_GLYPH = { "todo-m": "●", "done-m": "✓", "virt-m": ico("repeat"), "res-m": "○", "ares-m": "○" };
 
 /* その日の項目:実際の割り当て + 周期タスクの自動予定(今日以降・スキップ除く) */
 function dayItems(dk) {
@@ -529,6 +594,53 @@ function pauseAsg(id) {
   renderAll();
 }
 
+/* タスク追加時の既定の開始時刻(設定画面で変更できる。従来は"09:00"固定) */
+function prefDefStart() {
+  return (state.prefs && state.prefs.defStart) || "09:00";
+}
+
+/* 1回限り(single)のタスクを完了にする共通処理。完了と同時に自動アーカイブし、
+   完了日(doneDate)の翌日以降に残っている割り当て(実施日●・予備日○)は不要に
+   なるので削除する。ただし実績が記録されているもの(完了済み・経過時間あり)は
+   作業記録として残す。今日タブの完了操作・割り当てを編集での「実施済み」・
+   タスク編集フォームの「完了にする」のすべてから呼ぶ */
+/* タスク自体を完了にする共通処理(サマリー以外の全種類: 1回限り・不定期・周期)。
+   タスク編集フォームの「完了にする」、割り当てを編集の「このタスクを完了にする」
+   から呼ぶ。完了日をdoneDateとして記録し、周期タスクは完了日の翌日以降の
+   自動予定(🔁)・自動予備日を発生させない(occursOn参照) */
+function completeTask(t, doneDate) {
+  if (!t || t.type === "summary") return;
+  t.done = true;
+  t.doneDate = doneDate;
+  t.archived = true;
+  setTasksArchived([...descendants(t.id)], true); // 手動アーカイブと同じく子孫タスクも連動してアーカイブする
+  state.assignments = state.assignments.filter(
+    (a) => !(a.taskId === t.id && a.date > doneDate && a.status !== "done" && !(a.spentSec > 5) && a.status !== "doing")
+  );
+  state.reserves = state.reserves.filter((r) => !(r.taskId === t.id && r.date > doneDate));
+  state.skips = state.skips.filter((s) => !(s.taskId === t.id && s.date > doneDate)); // 発生しなくなる日のスキップ記録は不要
+}
+
+/* 完了の取り消し。完了時の自動アーカイブを本人・子孫とも解除する
+   (子孫のうち完了済みのタスクはアーカイブのまま残す。setTasksArchived参照) */
+function uncompleteTask(t) {
+  if (!t) return;
+  t.done = false;
+  t.doneDate = null;
+  t.archived = false;
+  setTasksArchived([...descendants(t.id)], false);
+}
+
+/* 今日タブのカードでの完了・割り当てを編集の「実施済み」など、その日の割り当ての
+   完了がタスク自体の完了を意味するのは1回限りタスクだけ(周期・不定期はその回の
+   実施が済んだだけでタスクは続く)。その判定を挟んだ版 */
+function completeSingleTask(t, doneDate) {
+  if (t && t.type === "single") completeTask(t, doneDate);
+}
+function uncompleteSingleTask(t) {
+  if (t && t.type === "single") uncompleteTask(t);
+}
+
 function finishAsg(id) {
   const target0 = state.assignments.find((x) => x.id === id);
   if (!target0 || !execEditable(target0.date)) return;
@@ -536,10 +648,7 @@ function finishAsg(id) {
     a.id === id ? { ...a, status: "done", spentSec: elapsedSec(a), startedAt: null } : a
   );
   const a = state.assignments.find((x) => x.id === id);
-  if (a && a.taskId) {
-    const t = taskById(a.taskId);
-    if (t && t.type === "single") { t.done = true; t.archived = true; } // 完了と同時に自動アーカイブ
-  }
+  if (a && a.taskId) completeSingleTask(taskById(a.taskId), a.date); // 完了と同時に自動アーカイブ
   releaseWake();
   save();
   renderAll();
@@ -554,7 +663,7 @@ function reopenAsg(id) {
   a.status = "todo";
   if (a.taskId) {
     const t = taskById(a.taskId);
-    if (t && t.type === "single") { t.done = false; t.archived = false; } // 完了解除でアーカイブも解除
+    uncompleteSingleTask(t); // 完了解除でアーカイブも解除
   }
   save();
   renderAll();
@@ -715,9 +824,9 @@ function renderHeader() {
   const tk = todayKey();
   const d = new Date(viewDate + "T00:00:00");
   const youbi = ["日", "月", "火", "水", "木", "金", "土"][d.getDay()];
-  const lockMark = isClosed(viewDate) ? " 🔒" : "";
+  const lockMark = isClosed(viewDate) ? ` ${ico("lock", "date-lock")}` : "";
   const suffix = viewDate === tk ? "" : viewDate < tk ? "(過去)" : "(未来)";
-  document.getElementById("date-label").textContent =
+  document.getElementById("date-label").innerHTML =
     `${d.getMonth() + 1}月${d.getDate()}日(${youbi})${suffix}${lockMark}`;
   const tl = document.getElementById("timeline-label");
   if (tl) tl.textContent = "タイムライン";
@@ -861,6 +970,12 @@ function renderTimeline() {
       /* 現在時刻(緑=active)を優先し、それ以外で他のカードと理論上重なるものだけ薄い赤にする */
       const conflict = !active && list.some((b, j) => j !== idx && timeOverlap(a, b));
       const crumb = a.taskId ? crumbOf(a.taskId) : "";
+      /* 繰り返しタスクは種類のアイコンをタスク名の左に出す(課題タブのタスク行と
+         同じアイコン: 周期=repeat、不定期=irregular) */
+      const srcTask = a.taskId ? taskById(a.taskId) : null;
+      const typeMark = srcTask && (srcTask.type === "recurring" || srcTask.type === "irregular")
+        ? `<span class="t-type-mark" aria-label="${srcTask.type === "recurring" ? "周期タスク" : "不定期タスク"}">${taskTypeIcon(srcTask)}</span>`
+        : "";
       const showTime = idx === 0 || list[idx - 1].start !== a.start;
       const running = a.status === "doing";
       const startable = !a.virtual && editable && !done;
@@ -868,7 +983,7 @@ function renderTimeline() {
       const checkDisabled = a.virtual || !editable;
       const checkbox = `<input type="checkbox" class="t-check" data-action="finish-toggle" data-id="${a.virtual ? "" : a.id}"${done ? " checked" : ""}${checkDisabled ? " disabled" : ""} aria-label="完了">`;
       const actions = a.virtual || !editable
-        ? `<span class="virtual-tag">${a.virtual ? "🔁" : "🔒"}</span>`
+        ? `<span class="virtual-tag icon-tag" aria-label="${a.virtual ? "自動予定" : "締め済み"}">${ico(a.virtual ? "repeat" : "lock")}</span>`
         : `<button class="sbtn muted t-edit" data-action="asg-edit-open" data-id="${a.id}" aria-label="編集">${PENCIL_ICON}</button>`;
       return `
         <div class="t-item ${done ? "done" : ""} ${active ? "active" : ""} ${conflict ? "conflict" : ""}"
@@ -881,7 +996,7 @@ function renderTimeline() {
             ${checkbox}
             <div class="t-main">
               ${crumb ? `<div class="t-crumb">${esc(crumb)} ›</div>` : ""}
-              <div class="t-name">${esc(asgTitle(a))}</div>
+              <div class="t-name">${typeMark}${esc(asgTitle(a))}</div>
               <div class="t-est">${fmtDur(elapsedSec(a))} / ${fmtDur(a.estimateMin * 60)}${running ? ` <span class="t-running-tag">作業中</span>` : ""}</div>
             </div>
             <div class="t-actions">${actions}</div>
@@ -1532,8 +1647,8 @@ function renderDayClose() {
     return;
   }
   box.innerHTML = isClosed(viewDate)
-    ? `<div class="btn-row" style="margin-top:20px;"><button class="btn" data-action="day-open">🔓 この日の締めを解除</button></div>`
-    : `<div class="btn-row" style="margin-top:20px;"><button class="btn danger" data-action="day-close">🔒 この日を締める</button></div>`;
+    ? `<div class="btn-row" style="margin-top:20px;"><button class="btn" data-action="day-open">${ico("unlock", "btn-ico")}この日の締めを解除</button></div>`
+    : `<div class="btn-row" style="margin-top:20px;"><button class="btn danger" data-action="day-close">${ico("lock", "btn-ico")}この日を締める</button></div>`;
 }
 
 /* ---------- 描画:統合ガント(計画モード) ---------- *//* ---------- 描画:統合ガント(計画モード) ---------- */
@@ -1583,6 +1698,9 @@ function taskMatchesSearch(t, keywords) {
   return state.tasks.some((c) => c.parentId === t.id && taskMatchesSearch(c, keywords));
 }
 let openIssueIds = new Set(JSON.parse(localStorage.getItem("hisho:ui:openissues") || "[]"));
+/* 一度に展開できる課題は1つだけ(以前は複数開けたため、保存済みの状態に複数
+   残っていれば最後の1つだけにする) */
+if (openIssueIds.size > 1) openIssueIds = new Set([[...openIssueIds].pop()]);
 function saveOpenIssues() {
   localStorage.setItem("hisho:ui:openissues", JSON.stringify([...openIssueIds]));
 }
@@ -1739,7 +1857,7 @@ function renderGantt(refreshVisibility, scrollToTodayLeft) {
             mark = `<span class="mark res-m">○</span>`;
             movable = "has-mark";
           } else if (virt) {
-            mark = `<span class="mark virt-m">🔁</span>`;
+            mark = `<span class="mark virt-m">${ico("repeat")}</span>`;
           } else if (autoRes) {
             mark = `<span class="mark ares-m">○</span>`;
           }
@@ -1751,7 +1869,7 @@ function renderGantt(refreshVisibility, scrollToTodayLeft) {
         })
         .join("");
 
-      const rec = t.type === "recurring" ? "🔁 " : t.type === "irregular" ? "〰 " : "";
+      const rec = t.type === "recurring" || t.type === "irregular" ? taskTypeIcon(t) : "";
       const isCollapsedG = collapsedIds.has(t.id);
       const caretG = children.length
         ? `<button class="caret" data-action="node-toggle" data-id="${t.id}">${isCollapsedG ? "▸" : "▾"}</button>`
@@ -2022,6 +2140,53 @@ function showNameTip(text, anchor) {
   showNameTip._t = setTimeout(hideNameTip, 4000);
 }
 
+/* 課題タブのメモアイコン:備考の内容を吹き出しで表示する。#name-tip(計画タブの
+   タスク名チップ)と同じ「浮動要素をJS生成」方式だが、備考は長文・改行入りに
+   なりうるため別要素にし、時間経過では閉じない(外側の操作か、同じアイコンを
+   もう一度押したときに閉じる)。アイコンの下に表示し、下に収まらない場合だけ上に出す */
+function hideNotesTip() {
+  const tip = document.getElementById("notes-tip");
+  if (tip) tip.style.display = "none";
+  showNotesTip._anchor = null;
+}
+
+function showNotesTip(text, anchor) {
+  let tip = document.getElementById("notes-tip");
+  if (!tip) {
+    tip = document.createElement("div");
+    tip.id = "notes-tip";
+    document.body.appendChild(tip);
+  }
+  if (tip.style.display === "block" && showNotesTip._anchor === anchor) {
+    hideNotesTip();
+    return;
+  }
+  showNotesTip._anchor = anchor;
+  tip.textContent = text;
+  tip.style.display = "block";
+  const r = anchor.getBoundingClientRect();
+  const w = tip.offsetWidth;
+  const h = tip.offsetHeight;
+  const fixedH = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--fixed-h")) || 0;
+  const x = Math.max(8, Math.min(r.right - w, window.innerWidth - w - 8));
+  /* 基本はアイコンの下に出し、下に収まらない(画面下端からはみ出す)場合だけ上に出す。
+     上にも収まらない場合は、より広く空いている側に出す */
+  const fitsBelow = r.bottom + 6 + h <= window.innerHeight - 8;
+  const fitsAbove = r.top - h - 6 >= fixedH + 4;
+  const below = fitsBelow || (!fitsAbove && window.innerHeight - r.bottom >= r.top - fixedH);
+  const y = below ? r.bottom + 6 : r.top - h - 6;
+  tip.style.left = `${x + window.scrollX}px`;
+  tip.style.top = `${y + window.scrollY}px`;
+}
+
+document.addEventListener("pointerdown", (e) => {
+  const tip = document.getElementById("notes-tip");
+  if (!tip || tip.style.display !== "block") return;
+  if (showNotesTip._anchor && showNotesTip._anchor.contains(e.target)) return;
+  if (tip.contains(e.target)) return; // 長文をスクロールして読めるよう、吹き出し自体の操作では閉じない
+  hideNotesTip();
+});
+
 /* 時間経過だけでなく、ツールチップの外側での操作(タップ・ドラッグの開始など)
    があった時点でも閉じる。アンカー自身への操作は上のトグル処理(同じ行を
    もう一度タップしたら閉じる)に任せるため、ここでは触らない */
@@ -2117,6 +2282,60 @@ function planApplyScrollFallback() {
   const offset = planClampScrollOffset(planScrollPendingY - planScrollStartY);
   wrap.style.transform = `translateY(${offset}px)`;
   pageVbarUpdate(planScrollStartScrollY - offset, planScrollMaxY);
+  planApplyStickyHeads(offset);
+}
+
+/* 展開中の課題カードの見出し(.issue-card.open .issue-top、position:sticky)の
+   手動スクロール代行中の補正。代行中は実際のスクロール位置が変わらず.wrapを
+   transformで動かすだけなので、ブラウザのstickyは再計算されず見出しも
+   カードと一緒に流れてしまう。今日タブの#timeline-headと同じ考え方で、
+   「実際にそのスクロール位置までスクロールしていたら見出しがあるべき位置」
+   との差を逆方向のtransformで打ち消す。stickyの位置は
+     max(本来の位置, min(スクロール位置 + top, カード内容の下端 - 見出しの高さ))
+   で決まる(カードの外には出ない=タスクが全部隠れたら一緒に流れていく)。
+   測定は代行開始時に1回だけ(planStickyBegin)行う */
+let planStickyHeads = []; // [{ head, natural, stickyTop, limit, base }](ページ座標)
+
+function planStickyPos(s, scrollY) {
+  return Math.max(s.natural, Math.min(scrollY + s.stickyTop, s.limit));
+}
+
+function planStickyBegin() {
+  planStickyHeads = [];
+  const y0 = window.scrollY;
+  document.querySelectorAll("#issue-list .issue-card.open > .issue-top").forEach((head) => {
+    const card = head.parentElement;
+    const stickyTop = parseFloat(getComputedStyle(head).top) || 0;
+    const prevPos = head.style.position;
+    head.style.position = "static"; // 本来の(吸着していない)位置を測る。同期的に戻すのでちらつかない
+    const natural = y0 + head.getBoundingClientRect().top;
+    head.style.position = prevPos;
+    const cr = card.getBoundingClientRect();
+    const cs = getComputedStyle(card);
+    const contentBottom = y0 + cr.bottom - (parseFloat(cs.paddingBottom) || 0) - (parseFloat(cs.borderBottomWidth) || 0);
+    const limit = contentBottom - head.offsetHeight;
+    const s = { head, natural, stickyTop, limit };
+    s.base = planStickyPos(s, y0);
+    planStickyHeads.push(s);
+  });
+}
+
+/* 画面上の見出しの位置は「ブラウザが今のスクロール位置で計算したsticky位置
+   (base) + .wrapの移動量(offset) + 補正量」。これを「スクロール位置
+   y(=開始位置-offset)まで実際にスクロールしていた場合の画面上の位置
+   (planStickyPos(s, y) - y)」に一致させると、補正量 = planStickyPos(s, y) - base
+   になる(.wrapの移動量offsetは、y側の変化で打ち消し合う) */
+function planApplyStickyHeads(offset) {
+  if (!planStickyHeads.length) return;
+  const y = planScrollStartScrollY - offset;
+  planStickyHeads.forEach((s) => {
+    s.head.style.transform = `translateY(${planStickyPos(s, y) - s.base}px)`;
+  });
+}
+
+function planStickyEnd() {
+  planStickyHeads.forEach((s) => { s.head.style.transform = ""; });
+  planStickyHeads = [];
 }
 
 /* スワイプを終え、transformで見せていた位置を実際のスクロール位置として
@@ -2138,6 +2357,7 @@ function planFinalizeScrollFallback() {
     }
     wrap.style.transform = "";
   }
+  planStickyEnd(); // 実際のスクロール位置が確定したので、見出しはブラウザ本来のstickyに戻す
   planScrollPendingY = null;
   if (planScrollRAF) { cancelAnimationFrame(planScrollRAF); planScrollRAF = null; }
 }
@@ -2708,6 +2928,7 @@ document.addEventListener("pointermove", (e) => {
         planScrollMaxY = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
         planScrollPendingY = null;
         pageVbarBegin();
+        planStickyBegin();
         /* マウスでのスワイプ操作はブラウザ側で移動量に関わらずclickが
            発火してしまい、開閉トグルなどが誤爆するため抑制する(今日タブと同じ) */
         suppressClick = true;
@@ -3622,7 +3843,8 @@ function gcellState(taskId, dk) {
 function gcellStateOptions(t, dk) {
   const opts = [];
   if (t.type === "recurring" && dk >= todayKey() && occursOn(t, dk)) {
-    opts.push({ value: "virt", icon: "🔁", label: "自動予定(周期タスク)" });
+    /* <select>の選択肢には画像(SVG)を表示できないため、絵文字の🔁は使わず文字だけにする */
+    opts.push({ value: "virt", icon: "", label: "自動予定(周期タスク)" });
   }
   opts.push({ value: "empty", icon: "—", label: "空(未設定)" });
   opts.push({ value: "todo", icon: "●", label: "実施日" });
@@ -3649,6 +3871,10 @@ function openGcellForm(taskId, dk) {
   const d = new Date(dk + "T00:00:00");
   const youbi = ["日", "月", "火", "水", "木", "金", "土"][d.getDay()];
   document.getElementById("gc-date").textContent = `${d.getMonth() + 1}月${d.getDate()}日(${youbi})`;
+  /* 「このタスクを完了にする」(タスク自体の完了。サマリー以外の全種類)。
+     保存時に反映する(saveGcellForm) */
+  document.getElementById("gc-taskdone").checked = !!t.done;
+  document.getElementById("gc-taskdone-row").classList.toggle("hidden", t.type === "summary");
   refreshGcellForm();
   document.getElementById("gcell-form").classList.remove("hidden");
   syncFixedOffset();
@@ -3661,10 +3887,13 @@ function refreshGcellForm() {
   const st = gcellState(gcellEdit.taskId, gcellEdit.date);
   const sel = document.getElementById("gc-state");
   const opts = gcellStateOptions(st.t, gcellEdit.date);
-  sel.innerHTML = opts.map((o) => `<option value="${o.value}">${o.icon} ${esc(o.label)}</option>`).join("");
+  sel.innerHTML = opts.map((o) => `<option value="${o.value}">${o.icon ? `${o.icon} ` : ""}${esc(o.label)}</option>`).join("");
   sel.value = gcellCurrentValue(st);
   document.getElementById("gc-start").value = st.real ? st.real.start : (st.t.defStart || "09:00");
   document.getElementById("gc-est").value = st.real ? st.real.estimateMin : (st.t.estimateMin || 25);
+  /* 1回限りタスクは「実施済み」を選んだ時点でタスク自体も完了になる(applyGcellState)
+     ため、チェックの表示をその結果に合わせる */
+  if (st.t.type === "single") document.getElementById("gc-taskdone").checked = !!st.t.done;
 }
 
 /* ドロップダウンで選んだ状態を実際のデータへ反映する。今日タブの完了操作
@@ -3698,7 +3927,11 @@ function applyGcellState(taskId, dk, target) {
         status: target, spentSec: 0, startedAt: null,
       });
     }
-    if (t.type === "single") { t.done = target === "done"; t.archived = target === "done"; }
+    if (t.type === "single") {
+      if (target === "done") completeSingleTask(t, dk);
+      else if (t.done) uncompleteSingleTask(t);
+      else t.archived = false; // 従来どおり、実施日にしたタスクはアーカイブを解除する
+    }
   } else if (target === "res") {
     if (real) {
       if (hasHistory && !confirm("実績が記録されています。予備日に変えますか?")) return false;
@@ -3776,6 +4009,19 @@ function saveGcellForm() {
       status: "todo", spentSec: 0, startedAt: null,
     });
   }
+  /* 「このタスクを完了にする」: この日を実施済みにしたうえで、この日を完了日として
+     タスク自体を完了にする(翌日以降の割り当ては削除、completeTask参照)。
+     チェックを外した場合はタスクの完了だけを取り消す(この日の状態はそのまま) */
+  if (t.type !== "summary") {
+    const doneChk = document.getElementById("gc-taskdone").checked;
+    if (doneChk && !t.done) {
+      const cur = state.assignments.find((a) => a.taskId === taskId && a.date === date);
+      if (!cur || cur.status !== "done") applyGcellState(taskId, date, "done");
+      completeTask(t, date);
+    } else if (!doneChk && t.done) {
+      uncompleteTask(t);
+    }
+  }
   save();
   closeGcellForm();
   renderAll(); // 今日タブ・計画タブのどちらから開いても、表示中のタブに反映する
@@ -3826,25 +4072,28 @@ function renderTaskTree(roots, visible, baseDepth) {
     const prog = !t.parentId ? progressOf(t) : null;
     const issue = t.issueId ? issueById(t.issueId) : null;
     const children = state.tasks.filter((c) => c.parentId === t.id);
-    const marks = t.type === "recurring" ? "🔁 " : t.type === "irregular" ? "〰 " : t.type === "summary" ? "▤ " : "";
+    const marks = taskTypeIcon(t);
     const isCollapsed = !searching && collapsedIds.has(t.id);
     const caret = children.length
       ? `<button class="caret" data-action="node-toggle" data-id="${t.id}">${isCollapsed ? "▸" : "▾"}</button>`
       : `<span class="caret ghost"></span>`;
-    const reopenBtn = t.type === "single" && t.done && !t.archived
+    const reopenBtn = t.done && !t.archived
       ? `<button class="sbtn" data-action="task-reopen" data-id="${t.id}">戻す</button>`
       : "";
     const archBtn = t.archived
       ? `<button class="sbtn" data-action="task-unarchive" data-id="${t.id}">解除</button>`
       : "";
-    const archTag = t.archived ? `<span class="virtual-tag">📦 アーカイブ済</span> ` : "";
-    const notesMark = t.notes ? " ・ 📝" : "";
+    const archTag = t.archived ? `<span class="virtual-tag">${ico("archive")}アーカイブ済</span> ` : "";
+    /* 備考があればメモアイコン(押すと内容を表示)。以前は「・ 📝」の文字で示していた */
+    const memoBtn = t.notes
+      ? `<button class="memo-btn" data-action="task-notes" data-id="${t.id}" aria-label="備考を表示">${MEMO_ICON}</button>`
+      : "";
     const sub = t.type === "summary"
-      ? `${prog !== null ? `進捗 ${prog}% ・ ` : ""}サマリー${children.length ? ` ・ 子タスク ${children.length}件${isCollapsed ? "(折りたたみ中)" : ""}` : ""}${notesMark}`
-      : `${prog !== null ? `進捗 ${prog}% ・ ` : ""}${recurrenceLabel(t)} ・ 見積 ${t.estimateMin}分${children.length ? ` ・ 子タスク ${children.length}件${isCollapsed ? "(折りたたみ中)" : ""}` : ""}${notesMark}`;
+      ? `${prog !== null ? `進捗 ${prog}% ・ ` : ""}サマリー${children.length ? ` ・ 子タスク ${children.length}件${isCollapsed ? "(折りたたみ中)" : ""}` : ""}`
+      : `${prog !== null ? `進捗 ${prog}% ・ ` : ""}${recurrenceLabel(t)} ・ 見積 ${t.estimateMin}分${children.length ? ` ・ 子タスク ${children.length}件${isCollapsed ? "(折りたたみ中)" : ""}` : ""}`;
     const row = `
       <div class="swipe-wrap${t.archived ? "" : " swipeable"}">
-        ${t.archived ? "" : `<div class="swipe-action"><button data-action="task-archive" data-id="${t.id}">📦<br>アーカイブ</button></div>`}
+        ${t.archived ? "" : `<div class="swipe-action"><button data-action="task-archive" data-id="${t.id}">${ico("archive", "swipe-ico")}<br>アーカイブ</button></div>`}
         <div class="p-row swipe-target" data-task="${t.id}" style="margin-left:${depth * 18}px;border-left-color:${issue ? issueColor(issue) : "transparent"}">
           ${caret}
           <div class="p-main">
@@ -3852,6 +4101,7 @@ function renderTaskTree(roots, visible, baseDepth) {
             <div class="p-sub">${sub}</div>
           </div>
           <div class="p-actions">
+            ${memoBtn}
             ${archBtn}
             ${reopenBtn}
             <button class="sbtn muted" data-action="task-child" data-id="${t.id}">+子</button>
@@ -3865,6 +4115,7 @@ function renderTaskTree(roots, visible, baseDepth) {
 }
 
 function renderPlan() {
+  hideNotesTip(); // 再描画でアイコン要素が差し替わるため、出ている吹き出しは閉じる
   /* 検索・絞り込みUIの状態反映 */
   const sInput = document.getElementById("task-search");
   if (sInput && sInput.value !== searchQuery) sInput.value = searchQuery;
@@ -3910,33 +4161,53 @@ function renderPlan() {
               return `<div class="issue-target"><span class="rank-chip" style="background:${c}">${esc(t.rank)}</span><span>${esc(t.text)}</span>${done}</div>`;
             })
             .join("");
+          /* 目的・目標(達成度)は開閉に関わらず常に表示し、展開で出すのはタスク
+             一覧(と「+ タスク」)だけにする */
+          const summary = `
+            ${g.purpose ? `<div class="issue-purpose">目的: ${esc(g.purpose)}</div>` : ""}
+            ${targets ? `<div class="issue-targets">${targets}</div>` : ""}`;
+          /* 展開用の三角マークは「タスクN件」の左に置き、この行全体を開閉の
+             タップ対象にする。「タスクN件」は展開中も表示する */
+          const toggleRow = `
+            <div class="issue-toggle" data-action="issue-open" data-id="${g.id}">
+              <button class="caret" data-action="issue-open" data-id="${g.id}" aria-label="${open ? "タスクを閉じる" : "タスクを展開"}">${open ? "▾" : "▸"}</button>
+              <span class="issue-count">タスク ${cnt}件</span>
+            </div>`;
           const body = open
             ? `
-            ${g.purpose ? `<div class="issue-purpose">目的: ${esc(g.purpose)}</div>` : ""}
-            ${targets ? `<div class="issue-targets">${targets}</div>` : ""}
             <div class="issue-tasks">
               ${roots.length ? renderTaskTree(roots, issueArchived ? null : visible) : `<div class="plan-empty">${searching ? "一致するタスクはありません。" : "この課題のタスクはまだありません。"}</div>`}
             </div>
             <div class="issue-foot">
               <button class="sbtn" data-action="task-add-issue" data-id="${g.id}">+ タスク</button>
-              <button class="sbtn muted" data-action="issue-edit" data-id="${g.id}">課題を編集</button>
             </div>`
             : "";
+          const memoBtn = g.notes
+            ? `<button class="memo-btn" data-action="issue-notes" data-id="${g.id}" aria-label="備考を表示">${MEMO_ICON}</button>`
+            : "";
+          /* .issue-top(開閉ボタン・タイトル・状況・残り日数・メモ/編集ボタン)は、
+             展開中にスクロールするとヘッダー直下に固定表示される(CSSの
+             .issue-card.open .issue-top、position:sticky)。固定範囲はこのカード
+             の中だけなので、タスクが全部ヘッダーの裏に隠れると自然に固定が外れる */
           return `
           <div class="swipe-wrap${issueArchived ? "" : " swipeable"}">
-            ${issueArchived ? "" : `<div class="swipe-action"><button data-action="issue-archive" data-id="${g.id}">📦<br>アーカイブ</button></div>`}
-            <div class="issue-card swipe-target" data-issue="${g.id}" style="border-left-color:${c}">
+            ${issueArchived ? "" : `<div class="swipe-action"><button data-action="issue-archive" data-id="${g.id}">${ico("archive", "swipe-ico")}<br>アーカイブ</button></div>`}
+            <div class="issue-card swipe-target${open ? " open" : ""}" data-issue="${g.id}" style="border-left-color:${c}">
               <div class="issue-top" data-action="issue-open" data-id="${g.id}">
-                <button class="caret" data-action="issue-open" data-id="${g.id}">${open ? "▾" : "▸"}</button>
                 <div class="issue-top-main" data-action="issue-open" data-id="${g.id}">
-                  <div class="issue-title">${issueArchived ? "📦 " : ""}${esc(g.title)}</div>
+                  <div class="issue-title">${issueArchived ? ico("archive", "title-ico") : ""}${esc(g.title)}</div>
                   <div class="issue-badge-row">
                     <span class="issue-status s-${g.status || "todo"}">${statusLabel}</span>
                     ${issueArchived ? `<button class="sbtn" data-action="issue-unarchive" data-id="${g.id}">解除</button>` : dl}
                   </div>
-                  ${!open ? `<div class="issue-purpose">タスク ${cnt}件</div>` : ""}
+                </div>
+                <div class="issue-top-actions">
+                  ${memoBtn}
+                  <button class="sbtn muted" data-action="issue-edit" data-id="${g.id}">編集</button>
                 </div>
               </div>
+              ${summary}
+              ${toggleRow}
               ${body}
             </div>
           </div>`;
@@ -3953,28 +4224,83 @@ function renderPlan() {
 }
 
 /* ---------- アーカイブ ---------- */
+/* アーカイブの連動: 親タスクをアーカイブしたら子孫タスクも、課題をアーカイブ
+   したらその課題に紐づくタスク(とその子孫)も、まとめてアーカイブする。
+   キャンセル(スナックバー)では各タスクのアーカイブ状態をアーカイブ前の値に
+   正確に戻す。解除(unarchive*)は対象と、その配下のうち完了していないタスクを
+   解除する(完了済みの1回限りタスクは完了時の自動アーカイブのまま残す) */
+function issueTaskIds(issueId) {
+  const ids = new Set();
+  state.tasks.filter((t) => t.issueId === issueId).forEach((t) => {
+    ids.add(t.id);
+    descendants(t.id, ids);
+  });
+  return [...ids];
+}
+
+function setTasksArchived(ids, archived) {
+  const prev = ids.map((tid) => {
+    const t = taskById(tid);
+    return t ? [tid, !!t.archived] : null;
+  }).filter(Boolean);
+  ids.forEach((tid) => {
+    const t = taskById(tid);
+    if (!t) return;
+    if (!archived && t.done) return;
+    t.archived = archived;
+  });
+  return prev;
+}
+
+function restoreTasksArchived(prev) {
+  prev.forEach(([tid, was]) => {
+    const t = taskById(tid);
+    if (t) t.archived = was;
+  });
+}
+
 function archiveIssue(id) {
   const g = issueById(id);
   if (!g) return;
   g.archived = true;
+  const prev = setTasksArchived(issueTaskIds(id), true);
   save();
   renderPlan();
   showSnack("課題をアーカイブしました", "キャンセル", () => {
     const x = issueById(id);
-    if (x) { x.archived = false; save(); renderPlan(); }
+    if (x) { x.archived = false; restoreTasksArchived(prev); save(); renderPlan(); }
   });
 }
 
 function archiveTask(id) {
   const t = taskById(id);
   if (!t) return;
-  t.archived = true;
+  const prev = setTasksArchived([id, ...descendants(id)], true);
   save();
   renderPlan();
   showSnack("アーカイブしました", "キャンセル", () => {
-    const x = taskById(id);
-    if (x) { x.archived = false; save(); renderPlan(); }
+    restoreTasksArchived(prev);
+    save();
+    renderPlan();
   });
+}
+
+function unarchiveIssue(id) {
+  const g = issueById(id);
+  if (!g) return;
+  g.archived = false;
+  setTasksArchived(issueTaskIds(id), false);
+  save();
+  renderPlan();
+}
+
+function unarchiveTask(id) {
+  const t = taskById(id);
+  if (!t) return;
+  t.archived = false; // 本人は完了済みでも明示的な解除なので解除する
+  setTasksArchived([...descendants(id)], false);
+  save();
+  renderPlan();
 }
 
 function showSnack(msg, actionLabel, cb) {
@@ -4046,6 +4372,7 @@ function openIssueForm(issue) {
   document.getElementById("i-startdate").value = issue ? issue.startDate || "" : "";
   document.getElementById("i-deadline").value = issue ? issue.deadline || "" : "";
   document.getElementById("i-status").value = issue ? issue.status || "todo" : "todo";
+  document.getElementById("i-notes").value = issue ? issue.notes || "" : "";
   editingIssueColor = issue ? issue.color || null : null;
   renderColorRow();
   const box = document.getElementById("target-rows");
@@ -4078,6 +4405,7 @@ function saveIssueForm() {
     status: document.getElementById("i-status").value,
     color: editingIssueColor,
     targets,
+    notes: document.getElementById("i-notes").value.trim(),
   };
   if (editingIssueId) {
     Object.assign(issueById(editingIssueId), data);
@@ -4127,6 +4455,9 @@ function updateRecVisibility() {
   document.getElementById("rs-wd").classList.toggle("hidden", rs !== "weekday");
   /* 「今日に追加する」は新規作成時、かつ単発/不定期タスクの時だけ表示する
      (周期タスクは自動予定、サマリーはそもそも実行対象ではないため対象外) */
+  /* 「完了にする」は既存タスクの編集時だけ表示する(実行していなくてもここから
+     完了にできる)。1回限り・不定期・周期のいずれも対象。サマリーは実行対象外 */
+  document.getElementById("t-done-row").classList.toggle("hidden", !editingTaskId || type === "summary");
   const showToday = !editingTaskId && (type === "single" || type === "irregular");
   const todayRow = document.getElementById("t-today-row");
   todayRow.classList.toggle("hidden", !showToday);
@@ -4149,7 +4480,8 @@ function openTaskForm(task, parentId, presetIssueId) {
       : presetIssueId || "";
   document.getElementById("t-type").value = task ? task.type : "single";
   document.getElementById("t-est").value = task ? task.estimateMin : 25;
-  document.getElementById("t-defstart").value = task ? task.defStart || "09:00" : "09:00";
+  document.getElementById("t-defstart").value = task ? task.defStart || prefDefStart() : prefDefStart();
+  document.getElementById("t-done").checked = !!(task && task.done);
   document.getElementById("t-pstart").value = task ? task.planStart || "" : "";
   document.getElementById("t-pend").value = task ? task.planEnd || "" : "";
   document.getElementById("t-notes").value = task ? task.notes || "" : "";
@@ -4241,7 +4573,7 @@ function saveTaskForm() {
     issueId: document.getElementById("t-goal").value || null,
     type,
     estimateMin: type === "summary" ? 0 : Math.max(1, Number(document.getElementById("t-est").value) || 25),
-    defStart: document.getElementById("t-defstart").value || "09:00",
+    defStart: document.getElementById("t-defstart").value || prefDefStart(),
     planStart: type === "recurring" || type === "summary" ? null : ps,
     planEnd: type === "recurring" || type === "summary" ? null : pe,
     recurrence: type === "recurring" ? readRecurrence() : null,
@@ -4251,8 +4583,17 @@ function saveTaskForm() {
   let savedId;
   let isNew = false;
   if (editingTaskId) {
-    Object.assign(taskById(editingTaskId), data);
+    const t = taskById(editingTaskId);
+    const wasDone = !!t.done;
+    Object.assign(t, data);
     savedId = editingTaskId;
+    /* 「完了にする」の切り替え(サマリー以外)。完了日は今日とする。
+       完了を外した場合は今日タブの完了取り消しと同じくアーカイブも解除する */
+    const doneChk = document.getElementById("t-done");
+    if (type !== "summary") {
+      if (doneChk.checked && !wasDone) completeTask(t, todayKey());
+      else if (!doneChk.checked && wasDone) uncompleteTask(t);
+    }
   } else {
     isNew = true;
     savedId = uid("t");
@@ -4275,7 +4616,9 @@ function saveTaskForm() {
   document.getElementById("fab").classList.remove("hidden");
   unlockBodyScroll();
   if (data.issueId) {
-    openIssueIds.add(data.issueId); // 保存先の課題を開いた状態にする
+    // 保存先の課題を開いた状態にする(一度に展開できる課題は1つだけなので他は閉じる)
+    openIssueIds.clear();
+    openIssueIds.add(data.issueId);
     saveOpenIssues();
   }
   materializeToday();
@@ -4325,6 +4668,7 @@ const LAST_SYNC_KEY = "hisho:sync:last";
 const DIRTY_KEY = "hisho:sync:dirty";
 let syncTimer = null;
 let syncing = false;
+let settingsLockedScroll = false; // 設定画面を開いたときにlockBodyScroll()したか(閉じるときに解除するため)
 
 const syncConfigured = () => !!localStorage.getItem(SYNC_URL_KEY);
 
@@ -4422,7 +4766,7 @@ function readablePayload() {
         pstart: t.planStart || "",
         pend: t.planEnd || "",
         progress: prog === null ? "" : prog,
-        done: t.type === "single" ? (t.done ? "完了" : "未完了") : "",
+        done: t.done ? "完了" : t.type === "single" ? "未完了" : "",
       };
     }),
     worklog: state.assignments.map((a) => {
@@ -4771,10 +5115,27 @@ document.addEventListener("click", (e) => {
   /* 課題 */
   else if (action === "issue-open") {
     if (suppressClick) return;
+    /* 一度に展開できる課題は1つだけ。別の課題を展開したら、それまで開いていた
+       課題は閉じる。上にあった課題が閉じるとタップした課題の位置が上にずれて
+       見失うため、タップした課題カードの画面上の位置が変わらないよう
+       再描画後にスクロール位置を補正する */
+    const cardBefore = document.querySelector(`.issue-card[data-issue="${id}"]`);
+    const topBefore = cardBefore ? cardBefore.getBoundingClientRect().top : null;
     if (openIssueIds.has(id)) openIssueIds.delete(id);
-    else openIssueIds.add(id);
+    else { openIssueIds.clear(); openIssueIds.add(id); }
     saveOpenIssues();
     renderPlan();
+    const cardAfter = document.querySelector(`.issue-card[data-issue="${id}"]`);
+    if (cardAfter && topBefore !== null) {
+      const shift = cardAfter.getBoundingClientRect().top - topBefore;
+      if (Math.abs(shift) > 0.5) window.scrollBy(0, shift);
+    }
+  } else if (action === "issue-notes") {
+    const g = issueById(id);
+    if (g && g.notes) showNotesTip(g.notes, btn);
+  } else if (action === "task-notes") {
+    const t = taskById(id);
+    if (t && t.notes) showNotesTip(t.notes, btn);
   } else if (action === "task-add-issue") {
     openTaskForm(null, null, id);
   } else if (action === "g-showname") {
@@ -4887,11 +5248,24 @@ document.addEventListener("click", (e) => {
   /* 設定 */
   else if (action === "settings-open") {
     document.getElementById("settings-overlay").classList.remove("hidden");
+    document.getElementById("s-defstart").value = prefDefStart();
     document.getElementById("s-url").value = localStorage.getItem(SYNC_URL_KEY) || "";
     document.getElementById("s-token").value = localStorage.getItem(SYNC_TOKEN_KEY) || "";
     document.getElementById("settings-msg").textContent = "";
+    /* 設定を開いている間は背後の画面がスクロールしないよう固定する(全画面
+       フォームと同じlockBodyScroll)。全画面フォームの表示中に開いた場合は
+       既に固定済みなので二重に固定しない(スクロール位置の記録が0で
+       上書きされてしまうため) */
+    if (document.body.style.position !== "fixed") {
+      lockBodyScroll();
+      settingsLockedScroll = true;
+    }
   } else if (action === "settings-close") {
     document.getElementById("settings-overlay").classList.add("hidden");
+    if (settingsLockedScroll) {
+      settingsLockedScroll = false;
+      unlockBodyScroll();
+    }
   } else if (action === "g-help") {
     document.getElementById("help-overlay").classList.remove("hidden");
   } else if (action === "g-help-close") {
@@ -4903,17 +5277,15 @@ document.addEventListener("click", (e) => {
     renderAll();
   } else if (action === "task-reopen") {
     const t = taskById(id);
-    if (t) { t.done = false; t.archived = false; save(); renderPlan(); }
+    if (t) { uncompleteTask(t); save(); renderPlan(); }
   } else if (action === "task-archive") {
     if (!suppressClick) archiveTask(id);
   } else if (action === "issue-archive") {
     if (!suppressClick) archiveIssue(id);
   } else if (action === "issue-unarchive") {
-    const g = issueById(id);
-    if (g) { g.archived = false; save(); renderPlan(); }
+    unarchiveIssue(id);
   } else if (action === "task-unarchive") {
-    const t = taskById(id);
-    if (t) { t.archived = false; save(); renderPlan(); }
+    unarchiveTask(id);
   } else if (action === "arch-filter") {
     archFilter = btn.dataset.v;
     localStorage.setItem("hisho:ui:archfilter", archFilter);
@@ -4922,6 +5294,12 @@ document.addEventListener("click", (e) => {
     searchQuery = "";
     renderPlan();
   } else if (action === "settings-save") {
+    /* 既定の開始時刻はstate.prefsに保存する(同期対象。PCとiPhoneで共通) */
+    const defStart = document.getElementById("s-defstart").value;
+    if (defStart && defStart !== prefDefStart()) {
+      state.prefs.defStart = defStart;
+      save();
+    }
     const url = document.getElementById("s-url").value.trim();
     const token = document.getElementById("s-token").value.trim();
     if (url && !url.startsWith("https://script.google.com/")) {
@@ -4929,13 +5307,16 @@ document.addEventListener("click", (e) => {
         "URLは https://script.google.com/ で始まるものを貼り付けてください";
       return;
     }
+    const hadUrl = !!localStorage.getItem(SYNC_URL_KEY);
     localStorage.setItem(SYNC_URL_KEY, url);
     localStorage.setItem(SYNC_TOKEN_KEY, token);
     document.getElementById("settings-msg").textContent = url
       ? IS_TEST
         ? "保存しました。「本番データをコピー」で本番のデータを取り込めます"
         : "保存しました。「今すぐ同期」で動作を確認できます"
-      : "同期設定を削除しました";
+      : hadUrl
+        ? "同期設定を削除しました"
+        : "保存しました";
     updateHeaderSync();
     /* テスト環境で初めてURLを保存したときは、そのまま本番データをコピーして始める */
     if (IS_TEST && url && !localStorage.getItem(TEST_COPIED_KEY)) testCopyFromProd(false);
@@ -5020,6 +5401,7 @@ document.addEventListener("visibilitychange", async () => {
 load();
 materializeToday();
 document.body.dataset.view = "today";
+applyStaticIcons();
 applyTestModeUi();
 renderAll();
 const verEl = document.getElementById("app-version");

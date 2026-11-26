@@ -207,6 +207,38 @@ body.overrun #timeline-head { background: var(--overrun-bg); }
 .t-crumb { font-size: 11px; color: var(--muted); margin-bottom: 2px; }
 .t-name { font-size: 14.5px; font-weight: 600; line-height: 1.35; }
 .t-item.done .t-name { text-decoration: line-through; }
+/* 繰り返しタスク(周期・不定期)の種類アイコン。タスク名の左に置く。
+   完了時の取り消し線はアイコンには付けない */
+.t-type-mark { display: inline-block; margin-right: 4px; text-decoration: none; }
+
+/* 線画アイコン(app.jsのICON_PATHS/ico())。周りの文字サイズに合わせた1em四方で、
+   文字のベースラインに揃うよう少し下げる。色は周りの文字色(currentColor) */
+.ico {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.15em;
+  flex-shrink: 0;
+}
+/* タスクの種類(周期・不定期・サマリー)はアクセント色で、タスク名との間を空ける */
+.ico.type-ico { color: var(--accent); margin-right: 4px; }
+/* ボタン内・タイトル内のアイコンは文字との間を空ける */
+.ico.btn-ico { margin-right: 6px; }
+.ico.title-ico { margin-right: 5px; color: var(--muted); }
+.ico.date-lock { color: var(--muted); }
+/* スワイプで出るアーカイブボタン(白文字)のアイコンは少し大きく */
+.ico.swipe-ico { width: 18px; height: 18px; vertical-align: middle; }
+/* アーカイブ済みタグ内のアイコン */
+.virtual-tag .ico { margin-right: 3px; }
+/* 今日タブのカード右端(自動予定・締め済み)はアイコンだけのタグ */
+.virtual-tag.icon-tag { display: inline-flex; align-items: center; padding: 3px 7px; font-size: 13px; }
+.virtual-tag.icon-tag .ico { margin: 0; }
+/* 計画タブの操作方法の説明に並ぶアイコン */
+.help-ico { display: inline-flex; font-size: 14px; color: var(--accent); flex-shrink: 0; }
+/* 見積超過の警告 */
+#mt-warn .ico { width: 16px; height: 16px; vertical-align: middle; }
+.title-ico-wrap { display: inline-flex; margin-right: 5px; vertical-align: -0.15em; }
+.title-ico-wrap .ico { vertical-align: 0; }
 .t-est { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
 .t-running-tag {
   display: inline-block;
@@ -739,7 +771,8 @@ body[data-view="gantt"] .wrap { max-width: 980px; padding-bottom: 0; }
 }
 .g-cell .mark.todo-m { background: var(--accent); color: #fff; }
 .g-cell .mark.done-m { background: var(--done); color: #fff; }
-.g-cell .mark.virt-m { background: transparent; font-size: 11px; opacity: .75; }
+.g-cell .mark.virt-m { background: transparent; font-size: 13px; opacity: .85; color: var(--accent); }
+.g-cell .mark.virt-m .ico { vertical-align: 0; }
 .g-we-col { position: absolute; top: 0; bottom: 0; background: #F5F7F9; z-index: 0; }
 .g-bar { z-index: 1; opacity: .28; }
 .g-today-line { z-index: 0; }
@@ -1226,6 +1259,97 @@ input[type="date"], input[type="time"] {
 .issue-tasks .p-row { background: #F7F9FA; }
 .issue-foot { gap: 8px; justify-content: flex-start; }
 
+/* 課題カードの見出し部分(開閉ボタン・タイトル・状況・残り日数・メモ/編集ボタン)。
+   展開中にヘッダー直下へ固定(sticky)したとき、カードの左右・上の余白ごと
+   背景で覆えるよう、負のマージンでカードの内側いっぱいに広げ、同じ量の
+   paddingで中身の位置は元のまま保つ。開閉でレイアウトが変わらないよう、
+   閉じているカードにも同じ指定をする */
+.issue-card > .issue-top {
+  margin: -13px -14px 0;
+  padding: 13px 14px 6px;
+  border-radius: 14px 14px 0 0;
+  background: var(--surface);
+}
+/* 展開中はスクロールしてもヘッダー(#fixedbars)の直下に固定する。position:sticky
+   の固定範囲は親(このカード)の中だけなので、その課題のタスクが全部ヘッダーの
+   裏に隠れると自然に固定が外れて一緒に流れていく。カードをスワイプしている間
+   (手動スクロール代行中)の位置補正はapp.jsのplanApplyStickyHeads()が行う。
+   transform: translateY(0px)は、補正中だけtransformが付く→外れるたびに合成
+   レイヤーが作り直されてちらつくのを防ぐための常時指定(他要素と同じ理由) */
+.issue-card.open > .issue-top {
+  position: sticky;
+  top: var(--fixed-h, 0px);
+  z-index: 5;
+  box-shadow: 0 1px 0 var(--line);
+  transform: translateY(0px);
+}
+/* 見出し右上のメモアイコン・編集ボタン */
+.issue-top-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+/* 「▸ タスクN件」の行(展開用の三角マーク+タスク件数)。行全体が開閉のタップ対象。
+   三角マーク(.caret)は見出しにあったときと同じ大きさのタップ判定を保ちつつ、
+   見た目は件数の文字に合わせて小さくする */
+.issue-toggle {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-top: 6px;
+  cursor: pointer;
+}
+.issue-toggle .caret {
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  font-size: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  margin: -4px 0 -4px -8px;
+  padding: 0;
+}
+.issue-count { font-size: 12.5px; color: var(--muted); font-weight: 600; }
+/* 備考のメモアイコン(課題カード・タスク行)。押すと#notes-tipで内容を表示 */
+.memo-btn {
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.memo-btn:active { background: var(--bg); }
+#notes-tip {
+  position: absolute;
+  z-index: 200;
+  display: none;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(23,33,43,.28);
+  padding: 10px 12px;
+  font-size: 13px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-width: min(320px, calc(100vw - 16px));
+  max-height: 50vh;
+  overflow-y: auto;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
 /* ---------- フェーズ8:固定バー・並べ替えアニメーション ---------- */
 #fixedbars {
   position: fixed;
@@ -1409,7 +1533,7 @@ body.is-test #sync-status { color: #B0692B; font-weight: 700; }
   border-radius: 12px;
   padding: 4px 12px;
 }
-.search-ico { font-size: 13px; opacity: .6; }
+.search-ico { display: inline-flex; font-size: 16px; color: var(--muted); }
 .search-box input {
   flex: 1;
   border: none;

@@ -31,13 +31,13 @@
     </div>
     <div id="mini-timer" class="hidden" data-action="mini-jump">
       <button id="mt-toggle" data-action="mt-toggle">再開</button>
-      <button id="mt-warn" class="hidden" data-action="mt-warn-tap">⚠</button>
+      <button id="mt-warn" class="hidden" data-action="mt-warn-tap" data-icon="warning" aria-label="見積超過"></button>
       <span id="mt-text"></span>
     </div>
   </div>
   <div id="overrun-popup" class="hidden">
     <div class="overrun-popup-inner">
-      <div class="overrun-popup-title">⚠ 見積時間を超過しています</div>
+      <div class="overrun-popup-title"><span class="title-ico-wrap" data-icon="warning"></span>見積時間を超過しています</div>
       <div class="overrun-popup-body">切り上げて次の短いタスクに移ることを検討しましょう。続ける場合はこのままで構いません。</div>
     </div>
   </div>
@@ -64,6 +64,9 @@
       <div class="overlay-backdrop" data-action="settings-close"></div>
       <section id="settings" class="add-form modal">
       <div class="form-title">設定</div>
+      <label class="f-label">タスク追加時の既定の開始時刻
+        <input type="time" id="s-defstart" value="09:00">
+      </label>
       <label class="f-label">Apps Script のURL
         <input type="url" id="s-url" placeholder="https://script.google.com/macros/s/…/exec">
       </label>
@@ -111,7 +114,7 @@
         </div>
         <div class="cal-nav2">
           <div class="search-box">
-            <span class="search-ico">🔍</span>
+            <span class="search-ico" data-icon="search"></span>
             <input type="search" id="g-task-search" placeholder="タスク名で検索(スペース区切りで複数指定)" autocomplete="off">
             <button class="search-clear hidden" id="g-search-clear" data-action="g-search-clear">×</button>
           </div>
@@ -129,9 +132,9 @@
             <div class="help-item"><span class="mark todo-m">●</span>実施日。マスをタップすると 空→●→○→空 の順に切り替わります</div>
             <div class="help-item"><span class="mark res-m">○</span>予備日。見積合計と今日のタイムラインには含まれません</div>
             <div class="help-item"><span class="mark done-m">✓</span>完了した実施日</div>
-            <div class="help-item"><span style="font-size:13px;">🔁</span>周期タスクの自動予定。タップでその日だけオン/オフ</div>
+            <div class="help-item"><span class="help-ico" data-icon="repeat"></span>周期タスクの自動予定。タップでその日だけオン/オフ</div>
             <div class="help-item"><span class="mark ares-m">○</span>周期タスクの自動予備日(タスク編集の予備日ルールで設定)</div>
-            <div class="help-item"><span style="font-size:13px;">↔</span>●や○は横にドラッグすると日付を移動できます</div>
+            <div class="help-item"><span class="help-ico" data-icon="move"></span>●や○は横にドラッグすると日付を移動できます</div>
             <div class="help-item"><span style="font-size:13px;">長押し</span>マスを長押し(PCでは右クリック)すると「割り当てを編集」画面が開きます</div>
             <div class="help-item"><span style="color:#B0692B;font-weight:700;">名</span>オレンジ色の行は、今日以降の実施日(●)がまだ1つもないタスクです(過去にしか予定が無い場合も含みます)</div>
           </div>
@@ -148,7 +151,7 @@
 
       <div class="search-row">
         <div class="search-box">
-          <span class="search-ico">🔍</span>
+          <span class="search-ico" data-icon="search"></span>
           <input type="search" id="task-search" placeholder="タスクを検索" autocomplete="off">
           <button class="search-clear hidden" id="search-clear" data-action="search-clear">×</button>
         </div>
@@ -205,6 +208,9 @@
       <div class="f-label">目標(ランク別)</div>
       <div id="target-rows"></div>
       <button class="sbtn muted" data-action="target-add" style="margin-top:8px;">+ 目標を追加</button>
+      <label class="f-label">備考
+        <textarea id="i-notes" rows="4" placeholder="メモや注意点(課題カードのメモアイコンから表示できます)" maxlength="1000"></textarea>
+      </label>
       <div class="btn-row">
         <button class="btn" data-action="issue-cancel">やめる</button>
         <button class="btn solid" data-action="issue-save">保存する</button>
@@ -319,6 +325,10 @@
         <textarea id="t-notes" rows="3" placeholder="メモや注意点(今日タブのチップに表示されます)" maxlength="500"></textarea>
       </label>
 
+      <label class="chk hidden" id="t-done-row" style="margin-top:10px;">
+        <input type="checkbox" id="t-done">完了にする(今日を完了日とし、明日以降の割り当ては削除します)
+      </label>
+
       <label class="chk hidden" id="t-today-row" style="margin-top:10px;">
         <input type="checkbox" id="t-today">今日に追加する(オフならタスクとして登録するだけ)
       </label>
@@ -353,6 +363,9 @@
           <input type="number" id="gc-est" min="1" max="600">
         </label>
       </div>
+      <label class="chk" id="gc-taskdone-row" style="margin-top:12px;">
+        <input type="checkbox" id="gc-taskdone">このタスクを完了にする(この日を実施済み・完了日とし、翌日以降の割り当ては削除します)
+      </label>
       <div class="btn-row">
         <button class="btn" data-action="gc-cancel">キャンセル</button>
         <button class="btn solid" data-action="gc-save">保存</button>
