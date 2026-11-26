@@ -12,7 +12,15 @@
    ============================================================ */
 
 const STORE_KEY = "hisho:data:v1";
-const APP_VERSION = "v157"; // sw.jsのCACHE版数と揃えて更新すること
+const APP_VERSION = "v158";
+/* テスト環境: PC上のローカルサーバー(http://localhost:8000 等)で開いたときだけ
+   テストモードになる。本番(GitHub Pages)とはオリジンが違うため端末内の
+   データ(localStorage)は最初から別物。テストモードではスプレッドシートへの
+   送信(pushSync)と起動時・復帰時の自動同期(fullSync)を一切行わず、
+   スプレッドシートの本番データは「本番データをコピー」で読み取るだけにする
+   (testCopyFromProd)。本番データ・スプレッドシートを書き換える経路は無い */
+const IS_TEST = location.hostname === "localhost" || location.hostname === "127.0.0.1";
+const TEST_COPIED_KEY = "hisho:test:copied"; // テスト環境で最後に本番データをコピーした時刻 // sw.jsのCACHE版数と揃えて更新すること
 
 /* 今日タブのカード編集ボタン用に新規デザインした鉛筆アイコン(SVG) */
 const PENCIL_ICON = `<svg width="14" height="14" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -4351,6 +4359,7 @@ function syncFixedOffset() {
 /* ヘッダーの同期状態は常に「未同期」「同期中」「同期済」の3種類のみ(表示幅を揃えるため) */
 function headerSyncLabel() {
   if (syncing) return "同期中";
+  if (IS_TEST) return "テスト"; // テスト環境は同期しないので常にこの表示(3文字で幅を揃える)
   if (!syncConfigured() || localStorage.getItem(DIRTY_KEY) === "1" || !localStorage.getItem(LAST_SYNC_KEY)) return "未同期";
   return "同期済";
 }
@@ -4360,7 +4369,7 @@ function headerSyncLabel() {
 function updateHeaderSync() {
   const el = document.getElementById("sync-status");
   const dot = document.getElementById("sync-dot");
-  const err = !syncing && syncConfigured() && localStorage.getItem(DIRTY_KEY) === "1";
+  const err = !IS_TEST && !syncing && syncConfigured() && localStorage.getItem(DIRTY_KEY) === "1";
   if (el) {
     el.textContent = headerSyncLabel();
     el.classList.toggle("err", err);
@@ -4462,6 +4471,7 @@ async function pullSync() {
 
 /* シートへ書き込み(送信) */
 async function pushSync(manual, useKeepalive) {
+  if (IS_TEST) return; // テスト環境からはスプレッドシートに一切書き込まない
   if (!syncConfigured()) {
     return;
   }
@@ -4501,6 +4511,7 @@ async function pushSync(manual, useKeepalive) {
 
 /* 取得→必要なら送信(起動時・復帰時・手動) */
 async function fullSync(manual) {
+  if (IS_TEST) return; // テスト環境は自動同期しない(本番データの取り込みはtestCopyFromProdで明示的に行う)
   if (!syncConfigured()) {
     return;
   }
@@ -4533,6 +4544,56 @@ async function fullSync(manual) {
 }
 
 window.addEventListener("online", () => fullSync(false));
+
+/* テスト環境専用: スプレッドシートにある本番データ(本番アプリが最後に同期した
+   内容)を読み取り、テスト環境のデータをそれで丸ごと置き換える。pullSync()と
+   違いupdatedAtの新旧は見ない(テスト側で編集した後でも、押せば必ず本番の
+   内容に戻す)。読み取り(GET mode=pull)のみで、スプレッドシートは変更しない */
+async function testCopyFromProd(ask) {
+  if (!IS_TEST || syncing) return;
+  if (!syncConfigured()) {
+    setSettingsMsg("先に本番と同じApps ScriptのURLと合言葉を入力して「保存する」を押してください");
+    return;
+  }
+  if (ask && !confirm("テスト環境のデータを、スプレッドシートにある本番データで上書きします。よろしいですか?")) return;
+  syncing = true;
+  updateHeaderSync();
+  setSettingsMsg("本番データをコピー中…");
+  try {
+    const url = localStorage.getItem(SYNC_URL_KEY);
+    const token = encodeURIComponent(localStorage.getItem(SYNC_TOKEN_KEY) || "");
+    const res = await fetch(`${url}?mode=pull&token=${token}`);
+    const data = await res.json();
+    if (!data || !data.ok) throw new Error((data && data.error) || "取得エラー");
+    if (!data.state) throw new Error("スプレッドシートにデータがありません");
+    state = data.state;
+    migrate();
+    persist();
+    localStorage.setItem(DIRTY_KEY, "0");
+    localStorage.setItem(TEST_COPIED_KEY, String(Date.now()));
+    materializeToday();
+    renderAll();
+    setSettingsMsg("本番データをコピーしました");
+  } catch (e) {
+    setSettingsMsg(`本番データのコピーに失敗しました(${e.message})`);
+  }
+  syncing = false;
+  updateHeaderSync();
+}
+
+/* テスト環境であることを画面上で一目で分かるようにする(タイトル・ヘッダー下端の
+   オレンジの帯・同期状態「テスト」)。設定画面の「今すぐ同期」は
+   「本番データをコピー」に置き換える */
+function applyTestModeUi() {
+  if (!IS_TEST) return;
+  document.title = `【テスト】${document.title}`;
+  document.body.classList.add("is-test");
+  const syncBtn = document.querySelector('#settings [data-action="sync-now"]');
+  if (syncBtn) {
+    syncBtn.dataset.action = "test-copy-prod";
+    syncBtn.textContent = "本番データをコピー";
+  }
+}
 
 /* ---------- 最新版に更新 ---------- */
 async function forceUpdate() {
@@ -4871,10 +4932,15 @@ document.addEventListener("click", (e) => {
     localStorage.setItem(SYNC_URL_KEY, url);
     localStorage.setItem(SYNC_TOKEN_KEY, token);
     document.getElementById("settings-msg").textContent = url
-      ? "保存しました。「今すぐ同期」で動作を確認できます"
+      ? IS_TEST
+        ? "保存しました。「本番データをコピー」で本番のデータを取り込めます"
+        : "保存しました。「今すぐ同期」で動作を確認できます"
       : "同期設定を削除しました";
     updateHeaderSync();
+    /* テスト環境で初めてURLを保存したときは、そのまま本番データをコピーして始める */
+    if (IS_TEST && url && !localStorage.getItem(TEST_COPIED_KEY)) testCopyFromProd(false);
   } else if (action === "sync-now") fullSync(true);
+  else if (action === "test-copy-prod") testCopyFromProd(true);
   else if (action === "force-update") forceUpdate();
 });
 
@@ -4954,11 +5020,13 @@ document.addEventListener("visibilitychange", async () => {
 load();
 materializeToday();
 document.body.dataset.view = "today";
+applyTestModeUi();
 renderAll();
 const verEl = document.getElementById("app-version");
-if (verEl) verEl.textContent = APP_VERSION;
+if (verEl) verEl.textContent = APP_VERSION + (IS_TEST ? "(テスト環境)" : "");
 updateHeaderSync();
 fullSync(false);
+if (IS_TEST && syncConfigured() && !localStorage.getItem(TEST_COPIED_KEY)) testCopyFromProd(false);
 setInterval(tick, 1000);
 
 if ("serviceWorker" in navigator) {

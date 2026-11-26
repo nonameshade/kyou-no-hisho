@@ -11,6 +11,17 @@
 - `Code.gs`（Apps Script）を変更したら、手順書に「デプロイを管理→新バージョン」で更新するよう明記する（「新しいデプロイ」はURLが変わるので禁止）。
 - **挙動（仕様）を変更・追加したら `SPEC.md` の該当箇所も必ず更新する。** SPEC.mdは動作仕様の正となるドキュメント。コード修正とセットで直すこと。
 
+## テスト環境と本番反映のフロー
+利用者はUIをPCのブラウザで確認する。変更はいきなり本番(GitHub Pages)に出さず、次の流れにする:
+1. 変更はローカルで行い、コミット/pushせずに置いておく(作業ツリー＝テスト環境の中身)。
+2. テスト用サーバーを起動し、利用者に `http://localhost:8000/` で確認してもらう(起動済みなら再読み込みだけでよい)。キャッシュを無効にするため、素の `python -m http.server` ではなく次を使う(PowerShell、作業ディレクトリ不問):
+   ```
+   python -c "import http.server as s,functools as f;exec('class H(s.SimpleHTTPRequestHandler):\n def end_headers(self):\n  self.send_header(\'Cache-Control\',\'no-store\');super().end_headers()');s.ThreadingHTTPServer(('127.0.0.1',8000),f.partial(H,directory=r'c:\workspace\kyou-no-hisho')).serve_forever()"
+   ```
+   iPhone SE3向けの見た目は、ChromeのDevTools(F12)のデバイスモードで「iPhone SE」を選んで確認してもらう。
+3. 利用者が「採用」と言ったものだけコミットして `main` にpushする(このとき `sw.js` のCACHE版数と `APP_VERSION` を上げる)。不採用のものは元に戻す。
+- `localhost`/`127.0.0.1` で開くと自動的にテストモードになる(`IS_TEST`、SPEC.md 4.5)。スプレッドシートへは一切書き込まず、設定の「本番データをコピー」で本番データを読み取って丸ごと置き換えられる。
+
 ## 作業の締め方
 変更が終わったら、利用者（非エンジニア）向けに次を日本語で簡潔に伝える:
 1. GitHubに上書きアップロードするファイル名
