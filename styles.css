@@ -1146,6 +1146,24 @@ input[type="date"], input[type="time"] {
   font-family: inherit;
 }
 .caret.ghost { pointer-events: none; }
+/* 展開マーク(SVGの山形、app.jsのcaretIco)。以前は文字の▸/▾で、小さく下寄りに
+   見えたため画像にし、ボタンの中で上下中央に置く(一度2倍にしたが大きすぎたため半分にした)。
+   展開中は90度回して下向きにする */
+.caret {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: center;
+  line-height: 0;
+}
+.caret-ico {
+  width: 9px;
+  height: 9px;
+  stroke-width: 2.4;
+  vertical-align: middle;
+  transition: transform .15s;
+}
+.caret-ico.open { transform: rotate(90deg); }
 
 /* ---------- フェーズ7:月ラベル・チェックボックス・並べ替え ---------- */
 .g-hcell2 { padding-top: 13px; overflow: visible; }
@@ -1280,9 +1298,10 @@ input[type="date"], input[type="time"] {
   position: sticky;
   top: var(--fixed-h, 0px);
   z-index: 5;
-  box-shadow: 0 1px 0 var(--line);
   transform: translateY(0px);
 }
+/* 下の区切り線は実際に固定されている間だけ出す(app.jsのplanUpdateStuckHeads) */
+.issue-card.open > .issue-top.stuck { box-shadow: 0 1px 0 var(--line); }
 /* 見出し右上のメモアイコン・編集ボタン */
 .issue-top-actions {
   display: flex;
@@ -1312,7 +1331,52 @@ input[type="date"], input[type="time"] {
   margin: -4px 0 -4px -8px;
   padding: 0;
 }
+.issue-toggle .caret-ico { width: 11px; height: 11px; }
+/* アーカイブ済みのマーク(課題カードのバッジ行・タスク行のタイトル前)。
+   灰色の塗りつぶしチップで、通常のものと並んでも一目で分かるようにする */
+.arch-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #5F6B78;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.5;
+  white-space: nowrap;
+  vertical-align: 2px;
+  flex-shrink: 0;
+}
+.arch-badge .ico { width: 13px; height: 13px; }
+.p-title .arch-badge { margin-right: 6px; font-size: 10.5px; padding: 1px 7px; }
+/* アーカイブ済みのカード・行は全体を灰色寄りにする(固定見出しの背景も同じ色) */
+.issue-card.is-archived,
+.issue-card.is-archived > .issue-top { background: #F1F3F5; }
+.issue-card.is-archived .issue-title { color: var(--muted); }
+.issue-tasks .p-row.is-archived,
+.p-row.is-archived { background: #ECEFF2; }
+.p-row.is-archived .p-title { color: var(--muted); }
 .issue-count { font-size: 12.5px; color: var(--muted); font-weight: 600; }
+/* 課題タブのタスク行の「子タスクN件」の行(課題カードの.issue-toggleと同じ形) */
+.p-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  margin-top: 4px;
+  cursor: pointer;
+  width: fit-content;
+}
+.p-toggle .caret {
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  border-radius: 8px;
+  margin: -4px 0 -4px -7px;
+}
+.p-toggle .caret-ico { width: 10px; height: 10px; }
+.p-toggle .issue-count { font-size: 11.5px; }
 /* 備考のメモアイコン(課題カード・タスク行)。押すと#notes-tipで内容を表示 */
 .memo-btn {
   width: 32px;
@@ -1482,7 +1546,8 @@ body.is-test #sync-status { color: #B0692B; font-weight: 700; }
 }
 .g-cell.locked-cell { cursor: default; opacity: .7; }
 
-.g-scell .caret { width: 18px; font-size: 11px; }
+.g-scell .caret { width: 18px; height: 26px; }
+.g-scell .caret-ico { width: 8px; height: 8px; }
 
 /* ---------- フェーズ11:備考・未割り当て・保存後ハイライト ---------- */
 #name-tip { white-space: pre-wrap; }

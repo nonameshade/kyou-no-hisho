@@ -12,7 +12,7 @@
    ============================================================ */
 
 const STORE_KEY = "hisho:data:v1";
-const APP_VERSION = "v159";
+const APP_VERSION = "v160";
 /* テスト環境: PC上のローカルサーバー(http://localhost:8000 等)で開いたときだけ
    テストモードになる。本番(GitHub Pages)とはオリジンが違うため端末内の
    データ(localStorage)は最初から別物。テストモードではスプレッドシートへの
@@ -62,7 +62,17 @@ const ICON_PATHS = {
   warning: `<path d="M10 3.25 17.5 16.25h-15z" stroke-linejoin="round"/><path d="M10 8.25v3.5"/><path d="M10 14v.01"/>`,
   // 横に移動: 左右の矢印
   move: `<path d="M3 10h14"/><path d="M6 7l-3 3 3 3"/><path d="M14 7l3 3-3 3"/>`,
+  // 展開/折りたたみ(右向きの山形。展開中はCSSで90度回して下向きにする)
+  chevron: `<path d="M7.5 4.5 13 10l-5.5 5.5"/>`,
 };
+/* 課題タブで、アーカイブ済みの課題カード・タスク行に付けるマーク。
+   「すべて」の絞り込みで通常のものと一緒に並んだときも一目で分かるよう、
+   灰色の塗りつぶしのチップにする(カード・行自体も.is-archivedで薄くする) */
+const ARCH_BADGE = `<span class="arch-badge">${ico("archive")}アーカイブ済</span>`;
+/* 展開用の三角マーク(以前は文字の▸/▾)。open=trueで下向き */
+function caretIco(open) {
+  return ico("chevron", "caret-ico" + (open ? " open" : ""));
+}
 function ico(name, extraClass) {
   const p = ICON_PATHS[name];
   if (!p) return "";
@@ -599,21 +609,19 @@ function prefDefStart() {
   return (state.prefs && state.prefs.defStart) || "09:00";
 }
 
-/* 1回限り(single)のタスクを完了にする共通処理。完了と同時に自動アーカイブし、
-   完了日(doneDate)の翌日以降に残っている割り当て(実施日●・予備日○)は不要に
-   なるので削除する。ただし実績が記録されているもの(完了済み・経過時間あり)は
-   作業記録として残す。今日タブの完了操作・割り当てを編集での「実施済み」・
-   タスク編集フォームの「完了にする」のすべてから呼ぶ */
 /* タスク自体を完了にする共通処理(サマリー以外の全種類: 1回限り・不定期・周期)。
-   タスク編集フォームの「完了にする」、割り当てを編集の「このタスクを完了にする」
-   から呼ぶ。完了日をdoneDateとして記録し、周期タスクは完了日の翌日以降の
-   自動予定(🔁)・自動予備日を発生させない(occursOn参照) */
+   タスク編集フォームの「完了にする」、割り当てを編集の「このタスクを完了にする」、
+   今日タブの完了操作(1回限りのみ、completeSingleTask)から呼ぶ。
+   完了日をdoneDateとして記録し、完了日の翌日以降に残っている割り当て(実施日●・
+   予備日○)は不要になるので削除する(実績が記録されているものは作業記録として
+   残す)。周期タスクは完了日の翌日以降の自動予定・自動予備日を発生させない
+   (occursOn参照)。
+   以前は完了と同時に自動アーカイブしていたが、課題タブで完了したタスクが
+   見えなくなるのは違和感があるという指摘で廃止した(アーカイブは手動のみ) */
 function completeTask(t, doneDate) {
   if (!t || t.type === "summary") return;
   t.done = true;
   t.doneDate = doneDate;
-  t.archived = true;
-  setTasksArchived([...descendants(t.id)], true); // 手動アーカイブと同じく子孫タスクも連動してアーカイブする
   state.assignments = state.assignments.filter(
     (a) => !(a.taskId === t.id && a.date > doneDate && a.status !== "done" && !(a.spentSec > 5) && a.status !== "doing")
   );
@@ -621,14 +629,11 @@ function completeTask(t, doneDate) {
   state.skips = state.skips.filter((s) => !(s.taskId === t.id && s.date > doneDate)); // 発生しなくなる日のスキップ記録は不要
 }
 
-/* 完了の取り消し。完了時の自動アーカイブを本人・子孫とも解除する
-   (子孫のうち完了済みのタスクはアーカイブのまま残す。setTasksArchived参照) */
+/* 完了の取り消し(アーカイブ状態には触れない) */
 function uncompleteTask(t) {
   if (!t) return;
   t.done = false;
   t.doneDate = null;
-  t.archived = false;
-  setTasksArchived([...descendants(t.id)], false);
 }
 
 /* 今日タブのカードでの完了・割り当てを編集の「実施済み」など、その日の割り当ての
@@ -648,7 +653,7 @@ function finishAsg(id) {
     a.id === id ? { ...a, status: "done", spentSec: elapsedSec(a), startedAt: null } : a
   );
   const a = state.assignments.find((x) => x.id === id);
-  if (a && a.taskId) completeSingleTask(taskById(a.taskId), a.date); // 完了と同時に自動アーカイブ
+  if (a && a.taskId) completeSingleTask(taskById(a.taskId), a.date);
   releaseWake();
   save();
   renderAll();
@@ -1872,7 +1877,7 @@ function renderGantt(refreshVisibility, scrollToTodayLeft) {
       const rec = t.type === "recurring" || t.type === "irregular" ? taskTypeIcon(t) : "";
       const isCollapsedG = collapsedIds.has(t.id);
       const caretG = children.length
-        ? `<button class="caret" data-action="node-toggle" data-id="${t.id}">${isCollapsedG ? "▸" : "▾"}</button>`
+        ? `<button class="caret" data-action="node-toggle" data-id="${t.id}">${caretIco(!isCollapsedG)}</button>`
         : `<span class="caret ghost"></span>`;
       /* 実施予定なし: 今日以降の実施日(●)が1件も無い(過去にしか実施予定が
          無いタスクも「予定なし」扱いにする)。行全体を着色して分かりやすくする */
@@ -1909,7 +1914,7 @@ function renderGantt(refreshVisibility, scrollToTodayLeft) {
     if (!issueHasVisibleTask(g.id)) return;
     const gColor = issueColor(g);
     const isCollapsedIssue = collapsedIds.has(g.id);
-    const caretIssue = `<button class="caret" data-action="node-toggle" data-id="${g.id}">${isCollapsedIssue ? "▸" : "▾"}</button>`;
+    const caretIssue = `<button class="caret" data-action="node-toggle" data-id="${g.id}">${caretIco(!isCollapsedIssue)}</button>`;
     const endLabel = g.deadline ? esc(g.deadline.slice(5).replace("-", "/")) : "";
     const endOver = !!(g.deadline && g.deadline < tk && g.status !== "done"); // 期日が今日より前、かつ未完了
     const gEstTotal = state.tasks
@@ -2331,11 +2336,30 @@ function planApplyStickyHeads(offset) {
   planStickyHeads.forEach((s) => {
     s.head.style.transform = `translateY(${planStickyPos(s, y) - s.base}px)`;
   });
+  planUpdateStuckHeads();
 }
+
+/* 見出しの下の区切り線は、実際にヘッダー直下へ固定されている(本来の位置から
+   ずれている)間だけ出す(.stuck)。本来の位置=カードの上端(見出しは負のmarginで
+   カードの枠の内側いっぱいに広げているため)。ネイティブのスクロール中も
+   手動スクロール代行中(transform)も、画面上の位置の差で同じように判定できる */
+function planUpdateStuckHeads() {
+  document.querySelectorAll("#issue-list .issue-card > .issue-top").forEach((head) => {
+    const card = head.parentElement;
+    let stuck = false;
+    if (card.classList.contains("open")) {
+      const border = parseFloat(getComputedStyle(card).borderTopWidth) || 0;
+      stuck = head.getBoundingClientRect().top - (card.getBoundingClientRect().top + border) > 0.5;
+    }
+    head.classList.toggle("stuck", stuck);
+  });
+}
+window.addEventListener("scroll", () => { if (view === "plan") planUpdateStuckHeads(); }, { passive: true });
 
 function planStickyEnd() {
   planStickyHeads.forEach((s) => { s.head.style.transform = ""; });
   planStickyHeads = [];
+  planUpdateStuckHeads();
 }
 
 /* スワイプを終え、transformで見せていた位置を実際のスクロール位置として
@@ -2497,7 +2521,7 @@ function expandRowDuringDrag(row, taskId) {
   collapsedIds.delete(taskId);
   saveCollapsed();
   const caretBtn = row.querySelector(".caret");
-  if (caretBtn) caretBtn.textContent = "▾";
+  if (caretBtn) caretBtn.innerHTML = caretIco(true);
   const children = state.tasks.filter((t) => t.parentId === taskId);
   if (children.length) {
     /* 挿入する子タスク一覧のインデントを、この行自体の深さ+1に合わせる
@@ -2873,7 +2897,7 @@ function planStartDrag(p) {
 
 document.addEventListener("pointerdown", (e) => {
   if (view !== "plan") return;
-  if (e.target.closest("button") || e.target.closest(".caret") || e.target.closest("input, textarea, select")) return;
+  if (e.target.closest("button") || e.target.closest(".caret") || e.target.closest(".p-toggle") || e.target.closest("input, textarea, select")) return;
   const el = e.target.closest(".swipe-target");
   if (openSwipeRow && openSwipeRow !== el) closeOpenSwipe();
   if (!el) return;
@@ -4074,31 +4098,36 @@ function renderTaskTree(roots, visible, baseDepth) {
     const children = state.tasks.filter((c) => c.parentId === t.id);
     const marks = taskTypeIcon(t);
     const isCollapsed = !searching && collapsedIds.has(t.id);
-    const caret = children.length
-      ? `<button class="caret" data-action="node-toggle" data-id="${t.id}">${isCollapsed ? "▸" : "▾"}</button>`
-      : `<span class="caret ghost"></span>`;
+    /* 子タスクの展開は課題カードと同じ形: 「子タスクN件」をサブ情報の下の行に
+       出し、その左に展開マークを置いて行全体を開閉のタップ対象にする */
+    const toggleRow = children.length
+      ? `<div class="p-toggle" data-action="node-toggle" data-id="${t.id}">
+          <button class="caret" data-action="node-toggle" data-id="${t.id}" aria-label="${isCollapsed ? "子タスクを展開" : "子タスクを閉じる"}">${caretIco(!isCollapsed)}</button>
+          <span class="issue-count">子タスク ${children.length}件</span>
+        </div>`
+      : "";
     const reopenBtn = t.done && !t.archived
       ? `<button class="sbtn" data-action="task-reopen" data-id="${t.id}">戻す</button>`
       : "";
     const archBtn = t.archived
       ? `<button class="sbtn" data-action="task-unarchive" data-id="${t.id}">解除</button>`
       : "";
-    const archTag = t.archived ? `<span class="virtual-tag">${ico("archive")}アーカイブ済</span> ` : "";
+    const archTag = t.archived ? ARCH_BADGE : "";
     /* 備考があればメモアイコン(押すと内容を表示)。以前は「・ 📝」の文字で示していた */
     const memoBtn = t.notes
       ? `<button class="memo-btn" data-action="task-notes" data-id="${t.id}" aria-label="備考を表示">${MEMO_ICON}</button>`
       : "";
     const sub = t.type === "summary"
-      ? `${prog !== null ? `進捗 ${prog}% ・ ` : ""}サマリー${children.length ? ` ・ 子タスク ${children.length}件${isCollapsed ? "(折りたたみ中)" : ""}` : ""}`
-      : `${prog !== null ? `進捗 ${prog}% ・ ` : ""}${recurrenceLabel(t)} ・ 見積 ${t.estimateMin}分${children.length ? ` ・ 子タスク ${children.length}件${isCollapsed ? "(折りたたみ中)" : ""}` : ""}`;
+      ? `${prog !== null ? `進捗 ${prog}% ・ ` : ""}サマリー`
+      : `${prog !== null ? `進捗 ${prog}% ・ ` : ""}${recurrenceLabel(t)} ・ 見積 ${t.estimateMin}分`;
     const row = `
       <div class="swipe-wrap${t.archived ? "" : " swipeable"}">
         ${t.archived ? "" : `<div class="swipe-action"><button data-action="task-archive" data-id="${t.id}">${ico("archive", "swipe-ico")}<br>アーカイブ</button></div>`}
-        <div class="p-row swipe-target" data-task="${t.id}" style="margin-left:${depth * 18}px;border-left-color:${issue ? issueColor(issue) : "transparent"}">
-          ${caret}
+        <div class="p-row swipe-target${t.archived ? " is-archived" : ""}" data-task="${t.id}" style="margin-left:${depth * 18}px;border-left-color:${issue ? issueColor(issue) : "transparent"}">
           <div class="p-main">
             <div class="p-title ${t.done ? "done-task" : ""}">${archTag}${marks}${esc(t.title)}</div>
             <div class="p-sub">${sub}</div>
+            ${toggleRow}
           </div>
           <div class="p-actions">
             ${memoBtn}
@@ -4170,7 +4199,7 @@ function renderPlan() {
              タップ対象にする。「タスクN件」は展開中も表示する */
           const toggleRow = `
             <div class="issue-toggle" data-action="issue-open" data-id="${g.id}">
-              <button class="caret" data-action="issue-open" data-id="${g.id}" aria-label="${open ? "タスクを閉じる" : "タスクを展開"}">${open ? "▾" : "▸"}</button>
+              <button class="caret" data-action="issue-open" data-id="${g.id}" aria-label="${open ? "タスクを閉じる" : "タスクを展開"}">${caretIco(open)}</button>
               <span class="issue-count">タスク ${cnt}件</span>
             </div>`;
           const body = open
@@ -4192,11 +4221,12 @@ function renderPlan() {
           return `
           <div class="swipe-wrap${issueArchived ? "" : " swipeable"}">
             ${issueArchived ? "" : `<div class="swipe-action"><button data-action="issue-archive" data-id="${g.id}">${ico("archive", "swipe-ico")}<br>アーカイブ</button></div>`}
-            <div class="issue-card swipe-target${open ? " open" : ""}" data-issue="${g.id}" style="border-left-color:${c}">
+            <div class="issue-card swipe-target${open ? " open" : ""}${issueArchived ? " is-archived" : ""}" data-issue="${g.id}" style="border-left-color:${c}">
               <div class="issue-top" data-action="issue-open" data-id="${g.id}">
                 <div class="issue-top-main" data-action="issue-open" data-id="${g.id}">
-                  <div class="issue-title">${issueArchived ? ico("archive", "title-ico") : ""}${esc(g.title)}</div>
+                  <div class="issue-title">${esc(g.title)}</div>
                   <div class="issue-badge-row">
+                    ${issueArchived ? ARCH_BADGE : ""}
                     <span class="issue-status s-${g.status || "todo"}">${statusLabel}</span>
                     ${issueArchived ? `<button class="sbtn" data-action="issue-unarchive" data-id="${g.id}">解除</button>` : dl}
                   </div>
@@ -4221,14 +4251,14 @@ function renderPlan() {
   tree.innerHTML = orphanRoots.length
     ? renderTaskTree(orphanRoots, visible)
     : `<div class="plan-empty">${searching ? "一致するタスクはありません。" : "課題に紐づかないタスクはここに表示されます。"}</div>`;
+  if (view === "plan") planUpdateStuckHeads();
 }
 
 /* ---------- アーカイブ ---------- */
 /* アーカイブの連動: 親タスクをアーカイブしたら子孫タスクも、課題をアーカイブ
    したらその課題に紐づくタスク(とその子孫)も、まとめてアーカイブする。
    キャンセル(スナックバー)では各タスクのアーカイブ状態をアーカイブ前の値に
-   正確に戻す。解除(unarchive*)は対象と、その配下のうち完了していないタスクを
-   解除する(完了済みの1回限りタスクは完了時の自動アーカイブのまま残す) */
+   正確に戻す。解除(unarchive*)は対象と、その配下のタスクをすべて解除する */
 function issueTaskIds(issueId) {
   const ids = new Set();
   state.tasks.filter((t) => t.issueId === issueId).forEach((t) => {
@@ -4246,7 +4276,6 @@ function setTasksArchived(ids, archived) {
   ids.forEach((tid) => {
     const t = taskById(tid);
     if (!t) return;
-    if (!archived && t.done) return;
     t.archived = archived;
   });
   return prev;
