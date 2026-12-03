@@ -12,7 +12,7 @@
    ============================================================ */
 
 const STORE_KEY = "hisho:data:v1";
-const APP_VERSION = "v160";
+const APP_VERSION = "v161";
 /* テスト環境: PC上のローカルサーバー(http://localhost:8000 等)で開いたときだけ
    テストモードになる。本番(GitHub Pages)とはオリジンが違うため端末内の
    データ(localStorage)は最初から別物。テストモードではスプレッドシートへの
@@ -619,7 +619,20 @@ function prefDefStart() {
    以前は完了と同時に自動アーカイブしていたが、課題タブで完了したタスクが
    見えなくなるのは違和感があるという指摘で廃止した(アーカイブは手動のみ) */
 function completeTask(t, doneDate) {
-  if (!t || t.type === "summary") return;
+  if (!t) return;
+  /* サマリー(子タスクの見出し)は自分には割り当てが無いので、完了にしたら
+     配下の未完了タスク(子・孫…)をすべて同じ完了日で完了にする。
+     完了の取り消し(uncompleteTask)はサマリー本人だけで、配下は戻さない
+     (もともと個別に完了していたものと区別できないため) */
+  if (t.type === "summary") {
+    t.done = true;
+    t.doneDate = doneDate;
+    descendants(t.id).forEach((cid) => {
+      const c = taskById(cid);
+      if (c && !c.done) completeTask(c, doneDate);
+    });
+    return;
+  }
   t.done = true;
   t.doneDate = doneDate;
   state.assignments = state.assignments.filter(
@@ -1833,6 +1846,7 @@ function renderGantt(refreshVisibility, scrollToTodayLeft) {
       /* summaryタイプ(見出し用タスク)自身はマークを持たないが、配下タスクの
          マークをうっすらと集約して表示する(サマリー行として一覧性を持たせる) */
       const summaryMarks = t.type === "summary" ? summaryDayMarks([...descendants(t.id)], days) : null;
+      const tArch = isTaskArchived(t);
 
       const cells = days
         .map((dk, i) => {
@@ -1868,6 +1882,11 @@ function renderGantt(refreshVisibility, scrollToTodayLeft) {
           }
           if (isClosed(dk)) {
             return `<div class="g-cell locked-cell" style="left:${colX(i)}px;width:${G_COLW}px">${mark}</div>`;
+          }
+          /* アーカイブ済みのタスクはマークの表示だけ(タップでの割り当て編集・
+             マークのドラッグ移動はできない)。ボタンにしないことで両方を止める */
+          if (tArch) {
+            return `<div class="g-cell arch-cell" style="left:${colX(i)}px;width:${G_COLW}px">${mark}</div>`;
           }
           return `<button class="g-cell ${movable}" style="left:${colX(i)}px;width:${G_COLW}px"
             data-action="g-cell" data-task="${t.id}" data-date="${dk}">${mark}</button>`;
@@ -2638,7 +2657,11 @@ function updatePlanNestTarget() {
       const rowTask = taskById(rowId);
       if (rowTask) {
         let ok = true;
-        if (mode !== "into") {
+        /* アーカイブ済みのタスクの配下には入れない(「中に入れる」は対象自身、
+           前後に置くのは対象の親がアーカイブ済みかどうかで判定) */
+        const newParent = mode === "into" ? rowTask : rowTask.parentId ? taskById(rowTask.parentId) : null;
+        if (isTaskArchived(rowTask) || (newParent && isTaskArchived(newParent))) ok = false;
+        if (ok && mode !== "into") {
           const draggedTask = taskById(planDrag.id);
           const isCurrentSibling =
             draggedTask &&
@@ -2919,6 +2942,9 @@ document.addEventListener("pointerdown", (e) => {
     swipeable: !!el.closest(".swipeable"), // アーカイブ済みの行/カードは横スワイプ対象外
     swipeBase: el === openSwipeRow ? -88 : 0, // 開いた状態から右スワイプで戻せるように基点を持つ
   };
+  /* アーカイブ済み(.no-drag)は長押しでの移動・複製メニューを始めない
+     (縦スワイプでのスクロールはそのまま効く) */
+  if (el.classList.contains("no-drag")) return;
   planLongPressTimer = setTimeout(() => {
     if (planPending) planStartDrag(planPending);
     planPending = null;
@@ -3756,7 +3782,7 @@ document.addEventListener("pointerdown", (e) => {
     suppressClick = true;
     setTimeout(() => { suppressClick = false; }, 80);
     const t = taskById(taskId);
-    if (t) openTaskForm(t, null);
+    if (t && !isTaskArchived(t)) openTaskForm(t, null); // アーカイブ済みは編集不可
   }, GNAME_LONGPRESS_MS);
 });
 document.addEventListener("pointermove", (e) => {
@@ -4113,6 +4139,10 @@ function renderTaskTree(roots, visible, baseDepth) {
       ? `<button class="sbtn" data-action="task-unarchive" data-id="${t.id}">解除</button>`
       : "";
     const archTag = t.archived ? ARCH_BADGE : "";
+    /* アーカイブ済み(本人、または所属する課題がアーカイブ済み)のタスクは、
+       子タスクの追加・編集・移動(長押しドラッグ)をできなくする。
+       できるのは「解除」と備考の表示だけ */
+    const tArch = isTaskArchived(t);
     /* 備考があればメモアイコン(押すと内容を表示)。以前は「・ 📝」の文字で示していた */
     const memoBtn = t.notes
       ? `<button class="memo-btn" data-action="task-notes" data-id="${t.id}" aria-label="備考を表示">${MEMO_ICON}</button>`
@@ -4123,7 +4153,7 @@ function renderTaskTree(roots, visible, baseDepth) {
     const row = `
       <div class="swipe-wrap${t.archived ? "" : " swipeable"}">
         ${t.archived ? "" : `<div class="swipe-action"><button data-action="task-archive" data-id="${t.id}">${ico("archive", "swipe-ico")}<br>アーカイブ</button></div>`}
-        <div class="p-row swipe-target${t.archived ? " is-archived" : ""}" data-task="${t.id}" style="margin-left:${depth * 18}px;border-left-color:${issue ? issueColor(issue) : "transparent"}">
+        <div class="p-row swipe-target${t.archived ? " is-archived" : ""}${tArch ? " no-drag" : ""}" data-task="${t.id}" style="margin-left:${depth * 18}px;border-left-color:${issue ? issueColor(issue) : "transparent"}">
           <div class="p-main">
             <div class="p-title ${t.done ? "done-task" : ""}">${archTag}${marks}${esc(t.title)}</div>
             <div class="p-sub">${sub}</div>
@@ -4133,8 +4163,8 @@ function renderTaskTree(roots, visible, baseDepth) {
             ${memoBtn}
             ${archBtn}
             ${reopenBtn}
-            <button class="sbtn muted" data-action="task-child" data-id="${t.id}">+子</button>
-            <button class="sbtn muted" data-action="task-edit" data-id="${t.id}">編集</button>
+            ${tArch ? "" : `<button class="sbtn muted" data-action="task-child" data-id="${t.id}">+子</button>
+            <button class="sbtn muted" data-action="task-edit" data-id="${t.id}">編集</button>`}
           </div>
         </div>
       </div>`;
@@ -4202,14 +4232,16 @@ function renderPlan() {
               <button class="caret" data-action="issue-open" data-id="${g.id}" aria-label="${open ? "タスクを閉じる" : "タスクを展開"}">${caretIco(open)}</button>
               <span class="issue-count">タスク ${cnt}件</span>
             </div>`;
+          /* アーカイブ済みの課題は「+ タスク」・編集・移動(長押しドラッグ)を
+             できなくする(できるのは「解除」と備考の表示・開閉だけ) */
           const body = open
             ? `
             <div class="issue-tasks">
               ${roots.length ? renderTaskTree(roots, issueArchived ? null : visible) : `<div class="plan-empty">${searching ? "一致するタスクはありません。" : "この課題のタスクはまだありません。"}</div>`}
             </div>
-            <div class="issue-foot">
+            ${issueArchived ? "" : `<div class="issue-foot">
               <button class="sbtn" data-action="task-add-issue" data-id="${g.id}">+ タスク</button>
-            </div>`
+            </div>`}`
             : "";
           const memoBtn = g.notes
             ? `<button class="memo-btn" data-action="issue-notes" data-id="${g.id}" aria-label="備考を表示">${MEMO_ICON}</button>`
@@ -4221,7 +4253,7 @@ function renderPlan() {
           return `
           <div class="swipe-wrap${issueArchived ? "" : " swipeable"}">
             ${issueArchived ? "" : `<div class="swipe-action"><button data-action="issue-archive" data-id="${g.id}">${ico("archive", "swipe-ico")}<br>アーカイブ</button></div>`}
-            <div class="issue-card swipe-target${open ? " open" : ""}${issueArchived ? " is-archived" : ""}" data-issue="${g.id}" style="border-left-color:${c}">
+            <div class="issue-card swipe-target${open ? " open" : ""}${issueArchived ? " is-archived no-drag" : ""}" data-issue="${g.id}" style="border-left-color:${c}">
               <div class="issue-top" data-action="issue-open" data-id="${g.id}">
                 <div class="issue-top-main" data-action="issue-open" data-id="${g.id}">
                   <div class="issue-title">${esc(g.title)}</div>
@@ -4233,7 +4265,7 @@ function renderPlan() {
                 </div>
                 <div class="issue-top-actions">
                   ${memoBtn}
-                  <button class="sbtn muted" data-action="issue-edit" data-id="${g.id}">編集</button>
+                  ${issueArchived ? "" : `<button class="sbtn muted" data-action="issue-edit" data-id="${g.id}">編集</button>`}
                 </div>
               </div>
               ${summary}
@@ -4413,7 +4445,9 @@ function openIssueForm(issue) {
   document.getElementById("fab").classList.add("hidden");
   syncFixedOffset(); // 全画面フォームの開始位置(ヘッダー直下)を最新化
   lockBodyScroll();
-  document.getElementById("i-title").focus();
+  /* 名称欄へのフォーカス(=スマホではキーボードが開く)は新規作成のときだけ。
+     編集では名称以外を直すことが多く、キーボードで画面が隠れるため入れない */
+  if (!issue) document.getElementById("i-title").focus();
 }
 
 function saveIssueForm() {
@@ -4455,16 +4489,22 @@ function fillParentGoalSelects(excludeId) {
   const ps = document.getElementById("t-parent");
   const ex = excludeId ? descendants(excludeId) : new Set();
   if (excludeId) ex.add(excludeId);
+  /* アーカイブ済みのタスク・課題は、親・課題の選択肢に出さない(アーカイブ
+     済みの配下へは追加・移動できない)。ただし編集中のタスクが今その親・
+     課題に属している場合は、表示が崩れないよう選択肢に残す */
+  const cur = excludeId ? taskById(excludeId) : null;
   ps.innerHTML =
     `<option value="">(なし・最上位)</option>` +
     state.tasks
-      .filter((t) => !ex.has(t.id))
+      .filter((t) => !ex.has(t.id) && (!isTaskArchived(t) || (cur && cur.parentId === t.id)))
       .map((t) => `<option value="${t.id}">${esc(t.title)}</option>`)
       .join("");
   const gs = document.getElementById("t-goal");
   gs.innerHTML =
     `<option value="">(なし)</option>` +
-    state.issues.map((g) => `<option value="${g.id}">${esc(g.title)}</option>`).join("");
+    state.issues
+      .filter((g) => !g.archived || (cur && cur.issueId === g.id))
+      .map((g) => `<option value="${g.id}">${esc(g.title)}</option>`).join("");
 }
 
 function updateRecVisibility() {
@@ -4485,8 +4525,8 @@ function updateRecVisibility() {
   /* 「今日に追加する」は新規作成時、かつ単発/不定期タスクの時だけ表示する
      (周期タスクは自動予定、サマリーはそもそも実行対象ではないため対象外) */
   /* 「完了にする」は既存タスクの編集時だけ表示する(実行していなくてもここから
-     完了にできる)。1回限り・不定期・周期のいずれも対象。サマリーは実行対象外 */
-  document.getElementById("t-done-row").classList.toggle("hidden", !editingTaskId || type === "summary");
+     完了にできる)。全種類が対象。サマリーを完了にすると配下もすべて完了にする */
+  document.getElementById("t-done-row").classList.toggle("hidden", !editingTaskId);
   const showToday = !editingTaskId && (type === "single" || type === "irregular");
   const todayRow = document.getElementById("t-today-row");
   todayRow.classList.toggle("hidden", !showToday);
@@ -4554,7 +4594,8 @@ function openTaskForm(task, parentId, presetIssueId) {
   document.getElementById("fab").classList.add("hidden");
   syncFixedOffset(); // 全画面フォームの開始位置(ヘッダー直下)を最新化
   lockBodyScroll();
-  document.getElementById("t-title").focus();
+  /* 名称欄へのフォーカスは新規作成のときだけ(openIssueFormと同じ) */
+  if (!task) document.getElementById("t-title").focus();
 }
 
 function readRecurrence() {
@@ -4616,13 +4657,11 @@ function saveTaskForm() {
     const wasDone = !!t.done;
     Object.assign(t, data);
     savedId = editingTaskId;
-    /* 「完了にする」の切り替え(サマリー以外)。完了日は今日とする。
-       完了を外した場合は今日タブの完了取り消しと同じくアーカイブも解除する */
+    /* 「完了にする」の切り替え(全種類)。完了日は今日とする。サマリーは
+       配下もすべて完了にする(completeTask参照) */
     const doneChk = document.getElementById("t-done");
-    if (type !== "summary") {
-      if (doneChk.checked && !wasDone) completeTask(t, todayKey());
-      else if (!doneChk.checked && wasDone) uncompleteTask(t);
-    }
+    if (doneChk.checked && !wasDone) completeTask(t, todayKey());
+    else if (!doneChk.checked && wasDone) uncompleteTask(t);
   } else {
     isNew = true;
     savedId = uid("t");
@@ -5179,7 +5218,7 @@ document.addEventListener("click", (e) => {
     if (r.right - e.clientX > 40) return;
     showNameTip(btn.dataset.name, btn);
   } else if (action === "issue-add") openIssueForm(null);
-  else if (action === "issue-edit") openIssueForm(issueById(id));
+  else if (action === "issue-edit") { const g = issueById(id); if (g && !g.archived) openIssueForm(g); }
   else if (action === "issue-cancel") {
     editingIssueId = null;
     editingIssueColor = null;
@@ -5223,8 +5262,8 @@ document.addEventListener("click", (e) => {
 
   /* タスク原本 */
   else if (action === "task-add") openTaskForm(null, null);
-  else if (action === "task-child") openTaskForm(null, id);
-  else if (action === "task-edit") openTaskForm(taskById(id), null);
+  else if (action === "task-child") { const p = taskById(id); if (p && !isTaskArchived(p)) openTaskForm(null, id); }
+  else if (action === "task-edit") { const t = taskById(id); if (t && !isTaskArchived(t)) openTaskForm(t, null); }
   else if (action === "task-cancel") {
     const anchorId = taskFormReturnAnchor;
     editingTaskId = null;

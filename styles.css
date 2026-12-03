@@ -1545,6 +1545,8 @@ body.is-test #sync-status { color: #B0692B; font-weight: 700; }
   pointer-events: none;
 }
 .g-cell.locked-cell { cursor: default; opacity: .7; }
+/* アーカイブ済みタスクのマス(表示のみ、操作不可) */
+.g-cell.arch-cell { cursor: default; opacity: .6; }
 
 .g-scell .caret { width: 18px; height: 26px; }
 .g-scell .caret-ico { width: 8px; height: 8px; }
