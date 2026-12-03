@@ -12,7 +12,7 @@
    ============================================================ */
 
 const STORE_KEY = "hisho:data:v1";
-const APP_VERSION = "v161";
+const APP_VERSION = "v162";
 /* テスト環境: PC上のローカルサーバー(http://localhost:8000 等)で開いたときだけ
    テストモードになる。本番(GitHub Pages)とはオリジンが違うため端末内の
    データ(localStorage)は最初から別物。テストモードではスプレッドシートへの
@@ -2171,6 +2171,7 @@ function showNameTip(text, anchor) {
 function hideNotesTip() {
   const tip = document.getElementById("notes-tip");
   if (tip) tip.style.display = "none";
+  if (showNotesTip._anchor) showNotesTip._anchor.classList.remove("on");
   showNotesTip._anchor = null;
 }
 
@@ -2185,7 +2186,11 @@ function showNotesTip(text, anchor) {
     hideNotesTip();
     return;
   }
+  /* 別のアイコンの吹き出しが出ていたら、そちらの押下中の色は外す */
+  if (showNotesTip._anchor && showNotesTip._anchor !== anchor) showNotesTip._anchor.classList.remove("on");
   showNotesTip._anchor = anchor;
+  /* 吹き出しを表示している間は、アイコンをタップ中と同じ色のまま保つ */
+  anchor.classList.add("on");
   tip.textContent = text;
   tip.style.display = "block";
   const r = anchor.getBoundingClientRect();

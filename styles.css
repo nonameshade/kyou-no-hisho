@@ -1392,7 +1392,8 @@ input[type="date"], input[type="time"] {
   cursor: pointer;
   flex-shrink: 0;
 }
-.memo-btn:active { background: var(--bg); }
+.memo-btn:active,
+.memo-btn.on { background: var(--bg); } /* .on: 備考の吹き出しを表示中(タップ中と同じ見た目を保つ) */
 #notes-tip {
   position: absolute;
   z-index: 200;
